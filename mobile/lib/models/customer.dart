@@ -1,0 +1,102 @@
+// Customer-side data: profile, pets, addresses, subscriptions, referral summary, vets.
+import 'json.dart';
+
+class Pet {
+  const Pet({required this.id, required this.name, required this.species, required this.breed, this.ageY = 0, this.ageM = 0,
+      this.weight, this.allergies = const [], this.diet = 'nonveg'});
+  final String id, name, species, breed, diet;
+  final int ageY, ageM;
+  final double? weight;
+  final List<String> allergies;
+
+  bool get isCat => species == 'cat';
+  String get emoji => isCat ? '🐱' : '🐶';
+
+  factory Pet.fromJson(Json j) => Pet(
+        id: jStr(j['id']), name: jStr(j['name']), species: jStr(j['species'], 'dog'), breed: jStr(j['breed']),
+        ageY: jInt(j['ageY']), ageM: jInt(j['ageM']), weight: j['weight'] is num ? (j['weight'] as num).toDouble() : null,
+        allergies: jStrList(j['allergies']), diet: jStr(j['diet'], 'nonveg'),
+      );
+
+  /// Same fields the web app sends in updateProfile({pets}); the server validates them (cleanPet).
+  Json toJson() => {
+        'id': id, 'name': name, 'breed': breed, 'species': species, 'diet': diet, 'allergies': allergies,
+        'ageY': ageY, 'ageM': ageM, if (weight != null) 'weight': jNum(weight!),
+      };
+}
+
+class Address {
+  const Address({required this.id, required this.label, required this.line, required this.area, required this.km});
+  final String id, label, line, area;
+  final double km;
+  factory Address.fromJson(Json j) =>
+      Address(id: jStr(j['id']), label: jStr(j['label'], 'Other'), line: jStr(j['line']), area: jStr(j['area']), km: jDouble(j['km']));
+  Json toJson() => {'id': id, 'label': label, 'line': line, 'area': area, 'km': jNum(km)};
+}
+
+class Customer {
+  const Customer({required this.id, required this.name, required this.phone, required this.email, required this.addresses,
+      required this.pets, required this.referralCode, this.joined});
+  final String id, name, phone, email, referralCode;
+  final List<Address> addresses;
+  final List<Pet> pets;
+  final int? joined;
+  factory Customer.fromJson(Json j) => Customer(
+        id: jStr(j['id']), name: jStr(j['name']), phone: jStr(j['phone']), email: jStr(j['email']),
+        addresses: jList(j['addresses']).map(Address.fromJson).toList(), pets: jList(j['pets']).map(Pet.fromJson).toList(),
+        referralCode: jStr(j['referralCode']), joined: jIntN(j['joined']),
+      );
+}
+
+class Subscription {
+  const Subscription({required this.id, required this.planId, required this.petId, required this.diet, required this.slot, required this.start, required this.status});
+  final String id, planId, petId, diet, slot, status;
+  final int start;
+  factory Subscription.fromJson(Json j) => Subscription(
+      id: jStr(j['id']), planId: jStr(j['planId']), petId: jStr(j['petId']), diet: jStr(j['diet']), slot: jStr(j['slot']),
+      start: jInt(j['start']), status: jStr(j['status'], 'active'));
+}
+
+class ReferralFriend {
+  const ReferralFriend({required this.name, required this.joined, required this.qualified});
+  final String name;
+  final int joined;
+  final bool qualified;
+  factory ReferralFriend.fromJson(Json j) => ReferralFriend(name: jStr(j['name']), joined: jInt(j['joined']), qualified: j['qualified'] != null && j['qualified'] != false);
+}
+
+class Referral {
+  const Referral({this.code = '', this.per = 5, this.qualified = 0, this.pending = 0, this.towardNext = 0, this.earned = 0,
+      this.used = 0, this.available = 0, this.friends = const []});
+  final String code;
+  final int per, qualified, pending, towardNext, earned, used, available;
+  final List<ReferralFriend> friends;
+  factory Referral.fromJson(Json j) => Referral(
+        code: jStr(j['code']), per: jInt(j['per'], 5), qualified: jInt(j['qualified']), pending: jInt(j['pending']),
+        towardNext: jInt(j['towardNext']), earned: jInt(j['earned']), used: jInt(j['used']), available: jInt(j['available']),
+        friends: jList(j['friends']).map(ReferralFriend.fromJson).toList(),
+      );
+}
+
+class Vet {
+  const Vet({required this.id, required this.name, required this.clinic, required this.phone, required this.area, required this.address,
+      required this.specialties, required this.modes, required this.consultFee, required this.discountPct, required this.hours});
+  final String id, name, clinic, phone, area, address, hours;
+  final List<String> specialties, modes;
+  final int consultFee;
+  final num discountPct;
+  factory Vet.fromJson(Json j) => Vet(
+        id: jStr(j['id']), name: jStr(j['name']), clinic: jStr(j['clinic']), phone: jStr(j['phone']), area: jStr(j['area']),
+        address: jStr(j['address']), specialties: jStrList(j['specialties']), modes: jStrList(j['modes']),
+        consultFee: jInt(j['consultFee']), discountPct: j['discountPct'] is num ? j['discountPct'] as num : 0, hours: jStr(j['hours']),
+      );
+}
+
+class VetRequest {
+  const VetRequest({required this.id, required this.vetName, required this.petName, required this.petSpecies, required this.mode, required this.status, required this.createdAt});
+  final String id, vetName, petName, petSpecies, mode, status;
+  final int createdAt;
+  factory VetRequest.fromJson(Json j) => VetRequest(
+      id: jStr(j['id']), vetName: jStr(j['vetName']), petName: jStr(j['petName']), petSpecies: jStr(j['petSpecies']),
+      mode: jStr(j['mode']), status: jStr(j['status'], 'new'), createdAt: jInt(j['createdAt']));
+}

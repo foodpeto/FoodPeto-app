@@ -1,0 +1,43 @@
+import '../models/customer.dart';
+import 'app_repository.dart';
+
+/// One method per customer action in server/actions.js. Arguments are passed exactly as the web
+/// customer app sends them; the server validates everything and recomputes prices.
+class CustomerRepository {
+  const CustomerRepository(this._app);
+  final AppRepository _app;
+
+  Future<void> updatePets(List<Pet> pets) => _app.call('updateProfile', [
+        {'pets': pets.map((p) => p.toJson()).toList()}
+      ]);
+
+  /// Existing addresses are sent back as they are; a new one is sent as {label, area, line} (server assigns id/km).
+  Future<void> updateAddresses(List<Map<String, Object?>> addresses) => _app.call('updateProfile', [
+        {'addresses': addresses}
+      ]);
+
+  /// → {id, total, slot}
+  Future<Map<String, dynamic>> placeOrder({required String addressId, required String petId, required String week, required String day,
+      required String slot, required String payment, String? coupon, required bool useFreeMeal,
+      required List<Map<String, Object?>> items, required Map<String, Object?> instructions}) async {
+    final r = await _app.call('placeOrder', [
+      {
+        'addressId': addressId, 'petId': petId, 'week': week, 'day': day, 'slot': slot, 'payment': payment,
+        'coupon': coupon, 'useFreeMeal': useFreeMeal, 'items': items, 'instructions': instructions,
+      }
+    ]);
+    return (r as Map).cast<String, dynamic>();
+  }
+
+  Future<void> cancelOrder(String id) => _app.call('cancelOrder', [id]);
+  Future<void> rateOrder(String id, int stars, String text) => _app.call('rateOrder', [id, stars, text]);
+  Future<void> subscribePlan({required String planId, required String petId, required String diet, required String slot}) =>
+      _app.call('subscribePlan', [
+        {'planId': planId, 'petId': petId, 'diet': diet, 'slot': slot}
+      ]);
+  Future<void> setSubStatus(String id, String status) => _app.call('setSubStatus', [id, status]);
+  Future<void> requestVet({required String vetId, required String petId, required String mode, required String message, required String preferred}) =>
+      _app.call('requestVet', [
+        {'vetId': vetId, 'petId': petId, 'mode': mode, 'message': message, 'preferred': preferred}
+      ]);
+}

@@ -6,6 +6,12 @@
       "runtimeExecutable": "node",
       "runtimeArgs": ["server.js"],
       "port": 5173
+    },
+    {
+      "name": "foodpeto-flutter-web",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["mobile/tool/dev_server.js"],
+      "port": 5180
     }
   ]
 }

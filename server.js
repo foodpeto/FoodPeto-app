@@ -13,6 +13,7 @@ const path = require('path');
 const { createApi } = require('./server/api');
 
 const ROOT = __dirname;
+const WEB = path.join(ROOT, 'web'); // web apps (admin, customer, rider, shared) + landing page; URLs are unchanged
 const PORT = Number(process.env.PORT) || 5173;
 const PUBLIC = ['/shared/', '/customer/', '/rider/', '/admin/', '/downloads/']; // only these folders (+ /index.html) are public
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.apk': 'application/vnd.android.package-archive' };
@@ -29,8 +30,8 @@ function webFingerprint() {
     const p = path.join(dir, e.name); if (e.isDirectory()) return walk(p);
     const st = fs.statSync(p); h.update(`${path.relative(ROOT, p)}:${st.size}:${st.mtimeMs}\n`);
   });
-  ['shared', 'customer', 'rider', 'admin'].forEach((d) => walk(path.join(ROOT, d)));
-  h.update(String(fs.statSync(path.join(ROOT, 'index.html')).mtimeMs));
+  ['shared', 'customer', 'rider', 'admin'].forEach((d) => walk(path.join(WEB, d)));
+  h.update(String(fs.statSync(path.join(WEB, 'index.html')).mtimeMs));
   versionCache = { at: Date.now(), web: h.digest('hex').slice(0, 12) };
   return versionCache.web;
 }
@@ -52,8 +53,9 @@ function serveStatic(req, res, p) {
   if (/^\/(customer|rider|admin)$/.test(p)) { res.writeHead(301, { Location: p + '/' }); return res.end(); }
   if (p.endsWith('/')) p += 'index.html';
   if (p !== '/index.html' && !PUBLIC.some((d) => p.startsWith(d))) { res.writeHead(404); return res.end('Not found'); }
-  const file = path.normalize(path.join(ROOT, p));
-  if (!file.startsWith(ROOT + path.sep)) { res.writeHead(403); return res.end('Forbidden'); }
+  const base = p.startsWith('/downloads/') ? ROOT : WEB; // downloads/ stays at the project root
+  const file = path.normalize(path.join(base, p));
+  if (!file.startsWith(base + path.sep)) { res.writeHead(403); return res.end('Forbidden'); }
   fs.stat(file, (err, st) => {
     if (err || !st.isFile()) { res.writeHead(404); return res.end('Not found'); }
     const ext = path.extname(file);
@@ -65,6 +67,15 @@ function serveStatic(req, res, p) {
 
 http.createServer((req, res) => {
   let p; try { p = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch (e) { res.writeHead(400); return res.end(); }
+  // CORS for local dev frontends on other ports (e.g. Flutter web on :5180). Auth is a Bearer token, no cookies.
+  const origin = req.headers.origin;
+  if (p.startsWith('/api/') && origin && /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\]|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?$/.test(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, Accept');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
+  }
   if (p === '/api/version') { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify(versionInfo())); }
   if (p.startsWith('/api/')) return api.handle(req, res, p);
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); return res.end(); }

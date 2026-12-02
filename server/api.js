@@ -80,8 +80,25 @@ function createApi({ dataDir, emailMode = 'dev', ownerEmail, ownerPassword }) {
   /** Runs fn on a copy of the state; only a successful run is kept. */
   function transact(fn) { const draft = JSON.parse(JSON.stringify(state)); const result = fn(draft); state = draft; commit(); return result; }
 
+  const LOGIN_ORDER = ['admin', 'rider', 'customer'];
   const auth = {
+    /** One login for the mobile app: no role sent → find which account(s) this email + password opens.
+     *  One match → signed in as that role. Several (same email & password on two accounts) → { choose: [roles] }
+     *  and the app asks which one, then logs in again with that role. The web apps always send a role. */
+    loginAny({ email, password }) {
+      const e = P.normEmail(email);
+      if (!e || !password) throw err('Enter your email and password');
+      LOGIN_ORDER.forEach((r) => checkLock(`${r}:${e}`));
+      const found = LOGIN_ORDER.map((r) => ({ r, acc: P.findAccount(state, r, e) })).filter((x) => x.acc);
+      const ok = found.filter((x) => P.verifyPassword(password, x.acc));
+      if (!ok.length) { (found.length ? found.map((x) => x.r) : ['customer']).forEach((r) => failed(`${r}:${e}`)); throw err('Wrong email or password', 401); }
+      const usable = ok.filter((x) => x.r !== 'admin' || state.staff.some((s) => s.id === x.acc.sub && s.active));
+      if (!usable.length) throw err('This staff account has been deactivated', 403);
+      if (usable.length > 1) return { choose: usable.map((x) => x.r) };
+      return { ...auth.login({ role: usable[0].r, email, password }), role: usable[0].r };
+    },
     login({ role, email, password }) {
+      if (role === undefined || role === null || role === 'auto') return auth.loginAny({ email, password });
       roleOk(role); const e = P.normEmail(email); const key = `${role}:${e}`;
       if (!e || !password) throw err('Enter your email and password');
       checkLock(key);
@@ -129,6 +146,36 @@ function createApi({ dataDir, emailMode = 'dev', ownerEmail, ownerPassword }) {
       if (current === next) throw err('Choose a password different from the current one');
       transact((d) => P.setPassword(P.accountOf(d, sess.role, sess.sub), next));
       revokeSessions(sess.role, sess.sub, sess.token); // sign out other devices
+      return { ok: true };
+    },
+    /** Self-service account deletion. The user re-enters their email + password; the login is removed,
+     *  personal details are wiped and the profile is kept only as an anonymous stub so past orders still add up. */
+    deleteAccount(sess, { email, password }) {
+      if (!sess) throw err('Please log in again', 401);
+      if (!['customer', 'rider'].includes(sess.role)) throw err('Staff accounts are removed by the owner', 403);
+      const acc = P.accountOf(state, sess.role, sess.sub); if (!acc) throw err('Account not found', 404);
+      const e = P.normEmail(email); const key = `${sess.role}:${acc.email}`;
+      if (!e || !password) throw err('Enter your email and password');
+      checkLock(key);
+      if (e !== acc.email || !P.verifyPassword(password, acc)) { failed(key); throw err('Email or password is incorrect', 401); }
+      const ACTIVE = ['placed', 'cooking', 'ready', 'out'];
+      transact((d) => {
+        if (sess.role === 'customer') {
+          if (d.orders.some((o) => o.customerId === sess.sub && ACTIVE.includes(o.status))) throw err('You have an order in progress — please wait until it is delivered or cancelled');
+          const c = d.customers.find((x) => x.id === sess.sub);
+          if (c) Object.assign(c, { name: 'Deleted user', phone: '', email: '', addresses: [], pets: [], referralCode: null, deleted: true, deletedAt: Date.now() });
+          d.subscriptions.forEach((s) => { if (s.customerId === sess.sub && s.status !== 'cancelled') s.status = 'cancelled'; });
+          d.orders.forEach((o) => { if (o.customerId === sess.sub) { o.customerName = 'Deleted user'; o.phone = ''; if (o.address) o.address.line = ''; } });
+          d.vetRequests.forEach((r) => { if (r.customerId === sess.sub) Object.assign(r, { customerName: 'Deleted user', phone: '', email: '' }); });
+        } else {
+          if (d.orders.some((o) => o.riderId === sess.sub && ACTIVE.includes(o.status))) throw err('Finish your current delivery first');
+          const r = d.riders.find((x) => x.id === sess.sub);
+          if (r) Object.assign(r, { name: 'Deleted partner', phone: '', email: '', licence: '', vehicle: '', online: false, status: 'deleted', deletedAt: Date.now() });
+        }
+        d.accounts = d.accounts.filter((a) => !(a.role === sess.role && a.sub === sess.sub));
+      });
+      store.del('logins', key);
+      revokeSessions(sess.role, sess.sub);
       return { ok: true };
     },
     logout(sess) { if (sess) store.del('sessions', sess.token); return { ok: true }; },
@@ -204,6 +251,7 @@ function createApi({ dataDir, emailMode = 'dev', ownerEmail, ownerPassword }) {
       if (pathname === '/api/auth/forgot') return send(res, 200, await auth.forgot(body));
       if (pathname === '/api/auth/reset') return send(res, 200, auth.reset(body));
       if (pathname === '/api/auth/password') return send(res, 200, auth.changePassword(sess, body));
+      if (pathname === '/api/auth/delete') return send(res, 200, auth.deleteAccount(sess, body));
       if (pathname === '/api/auth/logout') return send(res, 200, auth.logout(sess));
       if (pathname === '/api/rpc') {
         if (!sess) return send(res, 401, { error: 'Please log in again' });

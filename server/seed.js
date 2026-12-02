@@ -1,5 +1,5 @@
 // Sample data used the first time the server starts (and on "Reset demo data").
-const L = require('../shared/logic');
+const L = require('../web/shared/logic');
 const { makeOrder } = require('./actions');
 const P = require('./passwords');
 

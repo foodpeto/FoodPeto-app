@@ -1,6 +1,6 @@
 // Every state change goes through one of these actions. The server checks the caller's role,
 // validates input and recomputes prices — clients are never trusted with totals.
-const L = require('../shared/logic');
+const L = require('../web/shared/logic');
 const P = require('./passwords');
 
 const fail = (msg, status = 400) => { const e = new Error(msg); e.status = status; throw e; };
@@ -186,7 +186,7 @@ const SETTINGS_SCHEMA = { city: 'str', deliveryFee: 'num', freeAbove: 'num', pac
 const admin = {
   advance(st, ctx, id) { const o = findOrder(st, id); const i = L.FLOW.indexOf(o.status); if (i < 0 || i > 1) fail('Only new or cooking orders can be advanced here'); setStatus(st, o, L.FLOW[i + 1]); return { status: o.status }; },
   setOrderStatus(st, ctx, id, s) { const o = findOrder(st, id); if (!L.STATUS[s]) fail('Unknown status'); setStatus(st, o, s); return { ok: true }; },
-  assignRider(st, ctx, id, riderId) { const o = findOrder(st, id); if (o.status === 'out' || o.status === 'delivered') fail('Order already picked up'); if (riderId && !st.riders.some((r) => r.id === riderId)) fail('Unknown partner'); o.riderId = riderId || null; return { ok: true }; },
+  assignRider(st, ctx, id, riderId) { const o = findOrder(st, id); if (o.status === 'out' || o.status === 'delivered') fail('Order already picked up'); if (riderId && !st.riders.some((r) => r.id === riderId && r.status !== 'deleted')) fail('Unknown partner'); o.riderId = riderId || null; return { ok: true }; },
   setRiderOnline(st, ctx, riderId, on) { const r = st.riders.find((x) => x.id === riderId) || fail('Unknown partner'); r.online = !!on; return { ok: true }; },
   addRider(st, ctx, p = {}) {
     const phone = phoneOf(p.phone);
