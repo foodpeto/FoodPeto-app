@@ -7,3 +7,9 @@ node_modules/
 Thumbs.db
 .vscode/
 .idea/
+
+# Database / runtime data (lives on the server, not in git)
+data/*.db
+data/*.db-shm
+data/*.db-wal
+data/*.json

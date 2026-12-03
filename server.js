@@ -41,7 +41,7 @@ function versionInfo() {
 }
 
 process.removeAllListeners('warning'); // silence the node:sqlite "experimental" notice
-const api = createApi({ dataDir: path.join(ROOT, 'data'), emailMode: process.env.EMAIL_MODE || 'dev', ownerEmail: process.env.OWNER_EMAIL, ownerPassword: process.env.OWNER_PASSWORD });
+const api = createApi({ dataDir: process.env.DATA_DIR || path.join(ROOT, 'data'), emailMode: process.env.EMAIL_MODE || 'dev', ownerEmail: process.env.OWNER_EMAIL, ownerPassword: process.env.OWNER_PASSWORD });
 if (process.argv.includes('--reset-owner-password')) {
   const r = api.resetOwnerPassword();
   console.log(r ? `\n  New temporary owner password → ${r.email} / ${r.password}\n  You'll be asked to choose a new one when you log in.\n` : '\n  No owner account found.\n');
