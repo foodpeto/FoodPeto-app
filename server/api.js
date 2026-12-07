@@ -149,15 +149,24 @@ function createApi({ dataDir, emailMode = 'dev', ownerEmail, ownerPassword }) {
       return { ok: true };
     },
     /** Self-service account deletion. The user re-enters their email + password; the login is removed,
-     *  personal details are wiped and the profile is kept only as an anonymous stub so past orders still add up. */
-    deleteAccount(sess, { email, password }) {
-      if (!sess) throw err('Please log in again', 401);
-      if (!['customer', 'rider'].includes(sess.role)) throw err('Staff accounts are removed by the owner', 403);
-      const acc = P.accountOf(state, sess.role, sess.sub); if (!acc) throw err('Account not found', 404);
-      const e = P.normEmail(email); const key = `${sess.role}:${acc.email}`;
+     *  personal details are wiped and the profile is kept only as an anonymous stub so past orders still add up.
+     *  Works from inside the apps (logged in) and from the public /delete-account page (role + email + password, no session). */
+    deleteAccount(sessIn, { role, email, password }) {
+      const e = P.normEmail(email);
       if (!e || !password) throw err('Enter your email and password');
+      let acc;
+      if (sessIn) {
+        if (!['customer', 'rider'].includes(sessIn.role)) throw err('Staff accounts are removed by the owner', 403);
+        acc = P.accountOf(state, sessIn.role, sessIn.sub); if (!acc) throw err('Account not found', 404);
+      } else {
+        if (!['customer', 'rider'].includes(role)) throw err('Choose whether this is a pet parent or delivery partner account');
+        acc = P.findAccount(state, role, e);
+      }
+      const r = sessIn ? sessIn.role : role; const key = `${r}:${acc ? acc.email : e}`;
       checkLock(key);
-      if (e !== acc.email || !P.verifyPassword(password, acc)) { failed(key); throw err('Email or password is incorrect', 401); }
+      // verifyPassword does the same scrypt work even when the email is unknown, so timing doesn't reveal which accounts exist
+      if (!P.verifyPassword(password, acc) || e !== acc.email) { failed(key); throw err('Email or password is incorrect', 401); }
+      const sess = { role: r, sub: acc.sub };
       const ACTIVE = ['placed', 'cooking', 'ready', 'out'];
       transact((d) => {
         if (sess.role === 'customer') {

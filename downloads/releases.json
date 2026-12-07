@@ -1,18 +1,16 @@
 {
   "customer": {
-    "versionCode": 2,
-    "versionName": "1.0.1",
-    "url": "/downloads/foodpeto-customer-1.0.1.apk",
-    "sizeMB": 0.02,
+    "versionCode": 3,
+    "versionName": "2.0.0",
+    "url": "/downloads/foodpeto-2.0.0.apk",
+    "sizeMB": 50.5,
     "notes": [
-      "No more blank screen — shows what to check if the server can't be reached",
-      "Works on older Android phones",
-      "New email & password login"
+      "Bug fixes and improvements"
     ],
     "minVersionCode": 0,
     "package": "com.foodpeto.customer",
-    "server": "http://192.168.31.90:5173",
-    "builtAt": "2026-11-11T06:01:42.718Z"
+    "server": "http://107.20.152.205",
+    "builtAt": "2026-12-07T04:32:50.278Z"
   },
   "partner": {
     "versionCode": 2,

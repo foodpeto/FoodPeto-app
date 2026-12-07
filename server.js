@@ -15,7 +15,7 @@ const { createApi } = require('./server/api');
 const ROOT = __dirname;
 const WEB = path.join(ROOT, 'web'); // web apps (admin, customer, rider, shared) + landing page; URLs are unchanged
 const PORT = Number(process.env.PORT) || 5173;
-const PUBLIC = ['/shared/', '/customer/', '/rider/', '/admin/', '/downloads/']; // only these folders (+ /index.html) are public
+const PUBLIC = ['/shared/', '/customer/', '/rider/', '/admin/', '/downloads/', '/delete-account/']; // only these folders (+ /index.html) are public
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.apk': 'application/vnd.android.package-archive' };
 
 // ---------- update checks ----------
@@ -50,7 +50,7 @@ if (process.argv.includes('--reset-owner-password')) {
 
 function serveStatic(req, res, p) {
   if (p === '/') p = '/index.html';
-  if (/^\/(customer|rider|admin)$/.test(p)) { res.writeHead(301, { Location: p + '/' }); return res.end(); }
+  if (/^\/(customer|rider|admin|delete-account)$/.test(p)) { const q = req.url.indexOf('?'); res.writeHead(301, { Location: p + '/' + (q >= 0 ? req.url.slice(q) : '') }); return res.end(); }
   if (p.endsWith('/')) p += 'index.html';
   if (p !== '/index.html' && !PUBLIC.some((d) => p.startsWith(d))) { res.writeHead(404); return res.end('Not found'); }
   const base = p.startsWith('/downloads/') ? ROOT : WEB; // downloads/ stays at the project root
