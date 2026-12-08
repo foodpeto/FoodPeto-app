@@ -1,4 +1,6 @@
-package com.foodpeto.mobileapp
+// Must match the Gradle `namespace` (com.foodpeto.customer): the manifest's ".MainActivity" resolves against it.
+// The installed app ID stays com.foodpeto.mobileapp (applicationId) — that is separate from this Kotlin package.
+package com.foodpeto.customer
 
 import android.app.DownloadManager
 import android.content.BroadcastReceiver
