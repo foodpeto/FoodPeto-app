@@ -6,7 +6,7 @@ import '../core/config.dart';
 import 'api_client.dart';
 import 'native_bridge.dart';
 
-/// A newer APK listed in downloads/releases.json (served at GET /api/version → apps[flavor]).
+/// A newer version listed in downloads/releases.json (served at GET /api/version → apps[flavor]).
 class AppRelease {
   const AppRelease({required this.versionCode, required this.versionName, required this.url, required this.notes,
       required this.minVersionCode, this.sizeMB});
@@ -40,7 +40,7 @@ class UpdateService extends ChangeNotifier {
 
   Future<void> start() async {
     _installed = await NativeBridge.appInfo();
-    if (_installed == null) return; // web / iOS: no APK self-update
+    if (_installed == null) return; // web / iOS: no in-app update prompt
     Timer(const Duration(milliseconds: 1500), check);
     _timer = Timer.periodic(const Duration(minutes: 2), (_) => check());
   }

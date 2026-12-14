@@ -380,7 +380,7 @@ class _TaskCardState extends State<TaskCard> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(o.items[k].name, style: FP.bold),
-                            Text('${o.items[k].portion} · ${o.items[k].slot}', style: FP.tiny),
+                            Text('${o.items[k].portion} · ${sectionLabel(o.items[k].slot)}', style: FP.tiny),
                           ],
                         ),
                       ),

@@ -10,6 +10,7 @@ import '../../models/catalog.dart';
 import '../../routing/app_scope.dart';
 import '../customer_app.dart';
 import '../customer_controller.dart';
+import '../customer_logic.dart';
 import '../widgets.dart';
 
 /// Meal plans (#/plans): your subscriptions (pause / resume) and plans to subscribe to.
@@ -20,11 +21,12 @@ class PlansScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final db = AppScope.of(context).db;
     final me = db.customers.first;
+    final plans = db.plans.where((x) => x.active).toList();
     final now = DateTime.now().millisecondsSinceEpoch;
     return Scaffold(
       bottomNavigationBar: const SafeArea(child: FloatingBars()),
       body: ListView(padding: EdgeInsets.zero, children: [
-        const GreenHeader(back: 'Home', eyebrow: 'Flexible meal plans', title: 'Fresh bowls on autopilot', subtitle: 'Daily, weekly, or monthly. Pause, skip, or change meals anytime.'),
+        const GreenHeader(back: 'Home', eyebrow: 'Flexible meal plans', title: 'Fresh bowls on autopilot', subtitle: 'Weekly or monthly. Pause, skip, or change meals anytime.'),
         if (db.subscriptions.isNotEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
@@ -45,7 +47,7 @@ class PlansScreen extends StatelessWidget {
                           Expanded(child: Text('${pl?.name ?? 'Plan'} · ${p?.emoji ?? '🐶'} ${p?.name ?? ''}', style: FP.bold)),
                           FpBadge(s.status, tone: s.status == 'active' ? Tone.sage : Tone.mustard),
                         ]),
-                        Text('${s.diet == 'veg' ? 'Veg' : 'Non-veg'} · ${s.slot} · $left days left', style: FP.small),
+                        Text('${sectionLabel(s.diet)}${s.portion == null ? '' : ' · ${s.portion}'} · ${s.slot} · $left days left', style: FP.small),
                         const SizedBox(height: 8),
                         ClipRRect(
                           borderRadius: BorderRadius.circular(9),
@@ -64,7 +66,7 @@ class PlansScreen extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
           child: Column(children: [
-            for (var i = 0; i < db.plans.length; i++) Padding(padding: const EdgeInsets.only(bottom: 14), child: _PlanCard(db.plans[i], featured: i == 1)),
+            for (var i = 0; i < plans.length; i++) Padding(padding: const EdgeInsets.only(bottom: 14), child: _PlanCard(plans[i], featured: i == 1)),
           ]),
         ),
         const SignOff('Pause, skip or cancel anytime. 🐾'),
@@ -93,17 +95,25 @@ class _PlanCard extends StatelessWidget {
         padding: const EdgeInsets.all(18),
         border: featured ? const BorderSide(color: FP.pine, width: 2) : null,
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Eyebrow('${pl.days} days · $meals meals'),
+          Eyebrow('$meals bowls · ${pl.days} days'),
           const SizedBox(height: 4),
           Text(pl.name, style: FP.display(22)),
           const SizedBox(height: 4),
-          Wrap(crossAxisAlignment: WrapCrossAlignment.end, spacing: 8, children: [
-            Text(money(pl.price), style: FP.display(30)),
-            Text(money(pl.mrp), style: const TextStyle(decoration: TextDecoration.lineThrough, color: FP.inkFaint)),
-            FpBadge('Save ${((1 - pl.price / (pl.mrp == 0 ? pl.price : pl.mrp)) * 100).round()}%'),
-          ]),
-          const SizedBox(height: 4),
-          Text('${money((pl.price / (meals == 0 ? 1 : meals)).round())} per meal · ${pl.desc}', style: FP.small),
+          if (pl.prices != null) ...[
+            Text(pl.desc, style: FP.small),
+            const SizedBox(height: 8),
+            _PriceTable(pl),
+          ] else ...[
+            Wrap(crossAxisAlignment: WrapCrossAlignment.end, spacing: 8, children: [
+              Text(money(pl.price), style: FP.display(30)),
+              if (pl.mrp > pl.price) ...[
+                Text(money(pl.mrp), style: const TextStyle(decoration: TextDecoration.lineThrough, color: FP.inkFaint)),
+                FpBadge('Save ${((1 - pl.price / pl.mrp) * 100).round()}%'),
+              ],
+            ]),
+            const SizedBox(height: 4),
+            Text('${money((pl.price / (meals == 0 ? 1 : meals)).round())} per meal · ${pl.desc}', style: FP.small),
+          ],
           const SizedBox(height: 10),
           for (final perk in ['Follows the weekly menu', 'Allergen-safe swaps included', 'Free delivery on every drop'])
             Padding(
@@ -133,6 +143,29 @@ class _PlanCard extends StatelessWidget {
   }
 }
 
+/// Plan prices by section and bowl size (planPrices()).
+class _PriceTable extends StatelessWidget {
+  const _PriceTable(this.pl);
+  final Plan pl;
+  @override
+  Widget build(BuildContext context) {
+    Widget cell(String t, {TextStyle style = FP.bold, TextAlign align = TextAlign.right}) =>
+        Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Text(t, textAlign: align, style: style));
+    return Table(
+      columnWidths: const {0: FlexColumnWidth(1.4)},
+      border: const TableBorder(horizontalInside: BorderSide(color: FP.line)),
+      children: [
+        TableRow(children: [cell(''), for (final x in kPortions) cell(x.id, style: FP.small)]),
+        for (final s in kSections)
+          TableRow(children: [
+            cell('${s.emoji} ${s.label}', align: TextAlign.left),
+            for (final x in kPortions) cell(money(pl.priceFor(s.id, x.id))),
+          ]),
+      ],
+    );
+  }
+}
+
 /// Subscribe sheet (A.plan()).
 Future<void> _subscribeSheet(BuildContext context, Plan pl) {
   final db = AppScope.read(context).db;
@@ -140,20 +173,31 @@ Future<void> _subscribeSheet(BuildContext context, Plan pl) {
   final me = db.customers.first;
   var p = c.pet(me)!;
   var diet = p.diet == 'veg' ? 'veg' : 'nonveg';
+  var portion = recommendedPortion(p);
   var slot = kDeliverySlots[2];
   final a = c.addr(me);
   return showFpSheet(context, (ctx, set) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Eyebrow('${pl.days} days · ${pl.days * pl.mealsPerDay} meals'),
+        Eyebrow('${pl.days * pl.mealsPerDay} bowls · ${pl.days} days'),
         const SizedBox(height: 4),
-        Text('${pl.name} — ${money(pl.price)}', style: FP.display(22)),
+        Text('${pl.name} — ${money(pl.priceFor(diet, portion))}', style: FP.display(22)),
         const SizedBox(height: 14),
         const Text('For', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: FP.inkSoft)),
         const SizedBox(height: 6),
-        PetChips(pets: me.pets, selectedId: p.id, onSelect: (id) => set(() => p = me.pets.firstWhere((x) => x.id == id))),
+        PetChips(pets: me.pets, selectedId: p.id, onSelect: (id) => set(() {
+              p = me.pets.firstWhere((x) => x.id == id);
+              if (p.diet == 'veg') diet = 'veg';
+              portion = recommendedPortion(p);
+            })),
         const SizedBox(height: 12),
-        const Text('Diet', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: FP.inkSoft)),
+        const Text('Bowls', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: FP.inkSoft)),
         const SizedBox(height: 6),
-        FpSeg(options: const [('nonveg', '🍗 Non-veg'), ('veg', '🥦 Veg')], value: diet, onChanged: (v) => set(() => diet = v)),
+        FpSeg(options: [for (final s in kSections) if (p.diet != 'veg' || s.id == 'veg') (s.id, '${s.emoji} ${s.label}')], value: diet, onChanged: (v) => set(() => diet = v)),
+        if (pl.prices != null) ...[
+          const SizedBox(height: 12),
+          const Text('Bowl size', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: FP.inkSoft)),
+          const SizedBox(height: 6),
+          FpSeg(options: [for (final x in kPortions) (x.id, x.id)], value: portion, onChanged: (v) => set(() => portion = v)),
+        ],
         const SizedBox(height: 12),
         const Text('Delivery time', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: FP.inkSoft)),
         const SizedBox(height: 6),
@@ -172,7 +216,7 @@ Future<void> _subscribeSheet(BuildContext context, Plan pl) {
           style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
           onPressed: () async {
             final ok = await runAction(ctx, () async {
-              await AppScope.customer(ctx).subscribePlan(planId: pl.id, petId: p.id, diet: diet, slot: slot);
+              await AppScope.customer(ctx).subscribePlan(planId: pl.id, petId: p.id, diet: diet, portion: portion, slot: slot);
               return true;
             });
             if (ok == true && ctx.mounted) {
@@ -180,7 +224,7 @@ Future<void> _subscribeSheet(BuildContext context, Plan pl) {
               toast(context, '🎉 ${pl.name} activated for ${p.name}');
             }
           },
-          child: Text('Subscribe · ${money(pl.price)}'),
+          child: Text('Subscribe · ${money(pl.priceFor(diet, portion))}'),
         ),
         const SizedBox(height: 8),
         const Text('Test mode — no payment is taken.', textAlign: TextAlign.center, style: TextStyle(fontSize: 11.5, color: FP.inkFaint)),

@@ -52,52 +52,37 @@ String staffRole(Snapshot db) => db.session?.staffRole ?? 'kitchen';
 bool isManager(Snapshot db) => const ['owner', 'manager'].contains(staffRole(db));
 
 // ---------------- weekly menu draft ----------------
-/// day → slot → {nonveg, veg}: the editable copy of a week's menu (S.draft).
-typedef MenuDraft = Map<String, Map<String, Map<String, String?>>>;
+/// day → section (nonveg / egg / veg) → recipe id: the editable copy of a week's menu (S.draft).
+typedef MenuDraft = Map<String, Map<String, String?>>;
 
 MenuDraft emptyDraft() => {
-      for (final d in kDays) d: {for (final s in kSlots) s: {'nonveg': null, 'veg': null}}
+      for (final d in kDays) d: {for (final s in kSections) s.id: null}
     };
 
-MenuDraft draftOf(Menu? m) {
-  final d = emptyDraft();
-  if (m == null) return d;
-  for (final day in kDays) {
-    for (final s in kSlots) {
-      final x = m.slot(day, s);
-      d[day]![s] = {'nonveg': x.nonveg, 'veg': x.veg};
-    }
-  }
-  return d;
-}
-
-MenuDraft copyDraft(MenuDraft d) => {
-      for (final e in d.entries) e.key: {for (final s in e.value.entries) s.key: Map.of(s.value)}
+MenuDraft draftOf(Menu? m) => {
+      for (final d in kDays) d: {for (final s in kSections) s.id: m?.dish(d, s.id)}
     };
 
-int filledSlots(MenuDraft d) => kDays.fold(0, (a, day) => a + kSlots.fold(0, (b, s) => b + d[day]![s]!.values.where((v) => v != null).length));
+/// One bowl per section per day.
+final int kMenuSize = kDays.length * kSections.length;
 
-bool draftComplete(MenuDraft d) => filledSlots(d) == kDays.length * kSlots.length * 2;
+int filledSlots(MenuDraft d) => kDays.fold(0, (a, day) => a + d[day]!.values.where((v) => v != null).length);
+
+bool draftComplete(MenuDraft d) => filledSlots(d) == kMenuSize;
 
 /// Payload for saveMenu (same shape as the web draft).
 Map<String, Object?> menuPayload(MenuDraft d, String note) => {'days': d, 'note': note};
 
-/// A dish fits a column: veg column → veg & egg bowls, non-veg column → non-veg (fitsSlot()).
-bool fitsSlot(Recipe r, String col) => col == 'veg' ? r.diet != 'nonveg' : r.diet == 'nonveg';
-
-/// "Auto-fill & rotate" (A.shuffle): fills every slot with a rotation of available meals, seeded by week number.
-/// Returns null when there aren't both veg and non-veg meals.
+/// "Auto-fill & rotate" (A.shuffle): fills every section with a rotation of available meals, seeded by week number.
+/// Returns null when a section has no meals.
 MenuDraft? rotationDraft(List<Recipe> recipes, String week) {
   final meals = recipes.where((r) => r.course == 'meal' && r.available).toList();
-  final nv = meals.where((r) => r.diet == 'nonveg').toList();
-  final v = meals.where((r) => r.diet != 'nonveg').toList();
-  if (nv.isEmpty || v.isEmpty) return null;
+  final by = {for (final s in kSections) s.id: meals.where((r) => r.diet == s.id).toList()};
+  if (by.values.any((l) => l.isEmpty)) return null;
   final seed = int.parse(week.split('W')[1]);
   final d = emptyDraft();
   for (var i = 0; i < kDays.length; i++) {
-    final day = kDays[i];
-    d[day]!['morning'] = {'nonveg': nv[(i * 2 + seed) % nv.length].id, 'veg': v[(i * 2 + seed) % v.length].id};
-    d[day]!['evening'] = {'nonveg': nv[(i * 2 + 1 + seed) % nv.length].id, 'veg': v[(i * 2 + 1 + seed) % v.length].id};
+    by.forEach((section, list) => d[kDays[i]]![section] = list[(i + seed) % list.length].id);
   }
   return d;
 }

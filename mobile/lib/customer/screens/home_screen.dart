@@ -50,7 +50,11 @@ class HomeScreen extends StatelessWidget {
     final today = todayDay();
     final menu = db.publishedMenu(wk);
     final cats = homeCategories(db, p);
-    final todays = menu == null ? <(Recipe, String)>[] : [for (final s in kSlots) for (final d in dishesFor(db, wk, today, s, p)) (d, s)];
+    final todays = menu == null ? <(Recipe, String)>[] : [
+            for (final s in kSections)
+              if (dishOf(db, wk, today, s.id) case final d? when fitsPet(d, p)) (d, s.id),
+          ];
+    final plans = db.plans.where((x) => x.active);
 
     return ListView(padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top + 8), children: [
       // app bar: address + avatar
@@ -197,7 +201,7 @@ class HomeScreen extends StatelessWidget {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 const Text('Never run out of fresh food', style: FP.bold),
-                Text('Weekly & monthly plans from ${money(db.plans.isEmpty ? 0 : db.plans.map((x) => x.price).reduce(min))}. Pause or skip anytime.', style: FP.small),
+                Text('Weekly & monthly plans from ${money(plans.isEmpty ? 0 : plans.map((x) => x.price).reduce(min))}. Pause or skip anytime.', style: FP.small),
               ]),
             ),
             const Icon(Icons.chevron_right),
@@ -278,12 +282,12 @@ class _TodayCard extends StatelessWidget {
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(slot == 'morning' ? '☀️ Morning' : '🌙 Evening', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: FP.mustardDeep)),
+              Text(kSlotLabel[slot] ?? slot, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: FP.mustardDeep)),
               const SizedBox(height: 2),
               Row(children: [VMark(r.diet), const SizedBox(width: 6), Expanded(child: Text(r.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: FP.bold))]),
               Text(r.ingredients, maxLines: 1, overflow: TextOverflow.ellipsis, style: FP.small),
               const SizedBox(height: 6),
-              Row(children: [Text(money(r.price), style: FP.bold), const Spacer(), AddControl(recipe: r, slot: slot, week: week, day: day, compact: true)]),
+              Row(children: [Text('From ${money(r.price)}', style: FP.bold), const Spacer(), AddControl(recipe: r, slot: slot, week: week, day: day, compact: true)]),
             ]),
           ),
         ]),

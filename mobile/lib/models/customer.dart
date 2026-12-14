@@ -49,12 +49,13 @@ class Customer {
 }
 
 class Subscription {
-  const Subscription({required this.id, required this.planId, required this.petId, required this.diet, required this.slot, required this.start, required this.status});
+  const Subscription({required this.id, required this.planId, required this.petId, required this.diet, required this.slot, required this.start, required this.status, this.portion});
   final String id, planId, petId, diet, slot, status;
+  final String? portion;
   final int start;
   factory Subscription.fromJson(Json j) => Subscription(
       id: jStr(j['id']), planId: jStr(j['planId']), petId: jStr(j['petId']), diet: jStr(j['diet']), slot: jStr(j['slot']),
-      start: jInt(j['start']), status: jStr(j['status'], 'active'));
+      start: jInt(j['start']), status: jStr(j['status'], 'active'), portion: jStrN(j['portion']));
 }
 
 class ReferralFriend {

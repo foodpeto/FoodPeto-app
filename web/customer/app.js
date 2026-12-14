@@ -1,6 +1,6 @@
 /* FoodPeto — Customer ordering app */
 (function () {
-  const { api, DAYS, DAY_NAMES, DELIVERY_SLOTS, CUSTOMIZATIONS, ALLERGENS } = FP;
+  const { api, DAYS, DAY_NAMES, SECTIONS, DELIVERY_SLOTS, CUSTOMIZATIONS, ALLERGENS } = FP;
   const { esc, money, icons, foodArt, vmark, toast, sheet, closeSheet, lsGet, lsSet, fmtTime, fmtDay, fmtDate, statusBadge } = UI;
   const app = document.getElementById('app');
   const emptyCart = () => ({ week: null, day: null, items: [], coupon: null });
@@ -13,6 +13,10 @@
     login: { ref: (new URLSearchParams(location.search).get('ref') || '').toUpperCase() },
   };
   const ALLERGEN_RX = { Chicken: /chicken/i, Fish: /fish|tuna|salmon|sardine|rohu/i, Dairy: /paneer|curd|ghee|milk/i, Egg: /egg/i, Wheat: /wheat/i, Mutton: /mutton/i, Rice: /rice/i, Peas: /peas/i };
+
+  // carts saved before bowls moved to 250 g / 500 g can't be ordered any more
+  S.cart.items = S.cart.items.filter((i) => i.course !== 'meal' || FP.PORTIONS.some((p) => p.id === i.portion));
+  if (!S.cart.items.length) S.cart = { ...emptyCart(), coupon: S.cart.coupon };
 
   const session = () => api.session;
   const me = () => { const s = session(); return s && s.customerId ? api.customer(s.customerId) : null; };
@@ -31,21 +35,23 @@
     const d = FP.dateOf(week, day); const t = new Date(); t.setHours(0, 0, 0, 0);
     return +d < +t ? 'past' : +d === +t ? 'today' : 'future';
   }
-  function dishesFor(week, day, slot) {
-    const m = api.publishedMenu(week); if (!m) return [];
-    const s = m.days[day] && m.days[day][slot]; if (!s) return [];
-    return ['nonveg', 'veg'].map((k) => s[k] && api.recipe(s[k])).filter((r) => r && r.available && fitsPet(r));
+  /** The dish in a menu section (non-veg / egg / veg) on a day, or null. */
+  function dishOf(week, day, section) {
+    const m = api.publishedMenu(week); const r = m && m.days[day] && api.recipe(m.days[day][section]);
+    return r && r.available ? r : null;
   }
-  function onMenu(week, day, id) { const m = api.publishedMenu(week); return !!m && FP.SLOTS.some((s) => m.days[day][s].nonveg === id || m.days[day][s].veg === id); }
+  const onMenu = (week, day, id) => FP.onMenu(api.publishedMenu(week), day, id);
   function allergyHit(r) {
     const p = pet(); if (!p || !p.allergies) return null;
     return p.allergies.find((a) => (ALLERGEN_RX[a] || new RegExp(a.replace(/[^\w ]/g, ''), 'i')).test(r.ingredients + ' ' + r.name)) || null;
   }
-  /** Only show food made for the selected pet: right species, and no non-veg for veg pets. */
-  const fitsPet = (r, p = pet()) => !p || (r.species.includes(p.species) && !(p.diet === 'veg' && r.diet === 'nonveg'));
+  /** Only show food made for the selected pet: right species, and only veg for veg pets (egg bowls have their own section). */
+  const fitsPet = (r, p = pet()) => !p || (r.species.includes(p.species) && !(p.diet === 'veg' && r.diet !== 'veg'));
   const petKind = (p = pet()) => (p ? (p.species === 'cat' ? 'cat' : 'dog') : 'pet');
-  const whyNot = (r, p = pet()) => (!r.species.includes(p.species) ? `made for ${r.species.join(' & ')}s only` : `it's non-veg and ${esc(p.name)} eats veg`);
-  function recommendedPortion() { const p = pet(); if (!p) return 'Regular'; return p.weight < 10 ? 'Small' : p.weight <= 25 ? 'Regular' : 'Large'; }
+  const whyNot = (r, p = pet()) => (!r.species.includes(p.species) ? `made for ${r.species.join(' & ')}s only` : `it isn't veg and ${esc(p.name)} eats veg`);
+  function recommendedPortion() { const p = pet(); return p && p.weight < 10 ? '250 g' : '500 g'; }
+  const priceOf = (r, portion) => (r.course === 'meal' ? FP.portionPrice(r, portion) : r.price);
+  const ratingText = (r) => (r.ratings ? `${r.rating}` : 'New');
 
   // ---------------- cart ----------------
   const cartCount = () => S.cart.items.reduce((a, i) => a + i.qty, 0);
@@ -55,7 +61,7 @@
     const key = `${r.id}|${portion}|${slot}`;
     const line = S.cart.items.find((i) => i.key === key);
     if (line) line.qty += qty;
-    else S.cart.items.push({ key, recipeId: r.id, name: r.name, diet: r.diet, course: r.course, price: FP.portionPrice(r.price, portion), qty, portion, slot, day });
+    else S.cart.items.push({ key, recipeId: r.id, name: r.name, diet: r.diet, course: r.course, price: priceOf(r, portion), qty, portion, slot, day });
     saveCart();
   }
   function clearCart() { S.cart = emptyCart(); S.ins = blankIns(); S.useFreeMeal = false; S.deliverySlot = null; saveCart(); }
@@ -81,8 +87,8 @@
       <div class="grow">${badge}
         <div class="row" style="gap:6px">${vmark(r.diet)}${r.tags.slice(0, 1).map((t) => `<span class="badge b-mustard">★ ${esc(t)}</span>`).join('')}</div>
         <h4>${esc(r.name)}</h4>
-        <div class="price">${money(r.price)} <span class="faint small" style="font-weight:700">${r.course === 'meal' ? '· from 250 g' : '· per pack'}</span></div>
-        <div class="row" style="margin-top:4px"><span class="rate">${icons.star} ${r.rating}</span><span class="faint small">(${r.ratings}) · ${r.kcal} kcal</span></div>
+        <div class="price">${r.course === 'meal' ? FP.PORTIONS.map((x) => `${money(priceOf(r, x.id))} <span class="faint small" style="font-weight:700">${x.id}</span>`).join(' <span class="faint">·</span> ') : `${money(r.price)} <span class="faint small" style="font-weight:700">· per pack</span>`}</div>
+        <div class="row" style="margin-top:4px"><span class="rate">${icons.star} ${ratingText(r)}</span><span class="faint small">${[r.ratings ? `(${r.ratings})` : '', r.kcal ? `${r.kcal} kcal` : ''].filter(Boolean).join(' · ')}</span></div>
         <div class="ing">${esc(r.ingredients)}</div>
         ${hit ? `<div class="warn">⚠ Contains ${esc(hit.toLowerCase())} — ${esc(p.name)} is allergic</div>` : ''}
       </div>
@@ -162,13 +168,14 @@
     const c = me(); const p = pet(); const a = addr(); const db = api.db; const R = ref();
     const wk = thisWeek(); const today = FP.todayDay(); const menu = api.publishedMenu(wk);
     const banners = db.banners.map((b) => `<button class="banner ${b.tone}" data-act="banner" data-id="${b.id}"><div><h3>${esc(b.title)}</h3><p style="opacity:.9;font-weight:700;margin-top:6px;font-size:13.5px">${esc(b.sub)}</p></div><span class="cta">${esc(b.cta)} →</span><span class="be">${b.emoji}</span></button>`).join('');
-    const slotCard = (slot) => dishesFor(wk, today, slot)
-      .map((r) => `<div class="card today-card">${foodArt(r, 76)}<div class="grow"><div class="slot-pill">${slot === 'morning' ? '☀️ Morning' : '🌙 Evening'}</div><div class="row" style="gap:6px;margin-top:2px">${vmark(r.diet)}<b class="ellipsis">${esc(r.name)}</b></div><div class="small muted ellipsis">${esc(r.ingredients)}</div><div class="row between" style="margin-top:6px"><b>${money(r.price)}</b>${addControl(r, slot, wk, today, true)}</div></div></div>`).join('');
+    const sectionCard = (s) => [dishOf(wk, today, s.id)].filter((r) => r && fitsPet(r))
+      .map((r) => `<div class="card today-card">${foodArt(r, 76)}<div class="grow"><div class="slot-pill">${s.emoji} ${s.label}</div><div class="row" style="gap:6px;margin-top:2px">${vmark(r.diet)}<b class="ellipsis">${esc(r.name)}</b></div><div class="small muted ellipsis">${esc(r.ingredients)}</div><div class="row between" style="margin-top:6px"><b>From ${money(r.price)}</b>${addControl(r, s.id, wk, today, true)}</div></div></div>`).join('');
     const isCat = petKind(p) === 'cat';
-    const cats = (isCat ? [['cat', '🐱', 'Cat meals'], ['kitten', '🐈', 'Kitten']] : [['dog', '🐶', 'Dog meals'], ['puppy', '🐕', 'Puppy'], ['veg', '🥦', 'Veg bowls']])
+    const cats = (isCat ? [['cat', '🐱', 'Cat meals'], ['kitten', '🐈', 'Kitten']] : [['dog', '🐶', 'Dog meals'], ['puppy', '🐕', 'Puppy']])
+      .concat([['egg', '🥚', 'Egg meals'], ['veg', '🥦', 'Veg bowls']])
       .concat([['treat', isCat ? '🐟' : '🦴', 'Treats'], ['addon', '🥣', 'Add-ons'], ['gentle', '🌿', 'Gentle tummy'], ['best', '⭐', 'Bestsellers']])
       .filter(([id]) => catList(id).length > 0);
-    const todays = menu ? slotCard('morning') + slotCard('evening') : '';
+    const todays = menu ? SECTIONS.map(sectionCard).join('') : '';
     return `
       <header class="appbar">
         <button class="loc-btn grow" data-act="pick-addr"><span class="l1">${icons.pin} ${esc(a ? a.label : 'Add address')} ${icons.down}</span><span class="l2 ellipsis">${esc(a ? `${a.line}, ${db.settings.city}` : '')}</span></button>
@@ -197,7 +204,7 @@
       </div>
       <div class="section">
         <div class="section-title"><h2>Meal plans</h2><a class="link small" href="#/plans">See all →</a></div>
-        <a href="#/plans" class="card row" style="padding:16px;gap:14px;background:linear-gradient(120deg,var(--mustard-soft),#fff)"><span style="font-size:40px">📅</span><div class="grow"><b>Never run out of fresh food</b><div class="small muted">Weekly & monthly plans from ${money(db.plans.length ? Math.min(...db.plans.map((x) => x.price)) : 0)}. Pause or skip anytime.</div></div>${icons.chev}</a>
+        <a href="#/plans" class="card row" style="padding:16px;gap:14px;background:linear-gradient(120deg,var(--mustard-soft),#fff)"><span style="font-size:40px">📅</span><div class="grow"><b>Never run out of fresh food</b><div class="small muted">Weekly & monthly plans from ${money(activePlans().length ? Math.min(...activePlans().map((x) => x.price)) : 0)}. Pause or skip anytime.</div></div>${icons.chev}</a>
       </div>
       <div class="section">
         <div class="section-title"><h2>Why pet parents switch</h2></div>
@@ -246,13 +253,13 @@
     const wk = weekAt(S.weekOffset); const menu = api.publishedMenu(wk); const db = api.db;
     if (S.weekOffset === 0 && dayState(wk, S.day) === 'past' && !S._dayTouched) S.day = FP.todayDay();
     const days = DAYS.map((d) => { const dt = FP.dateOf(wk, d); const st = dayState(wk, d); return `<button class="day ${S.day === d ? 'on' : ''} ${st === 'past' ? 'past' : ''}" data-act="day" data-d="${d}"><div class="dn">${d}</div><div class="dd">${dt.getDate()}</div>${st === 'today' ? '<div class="today-dot"></div>' : ''}</button>`; }).join('');
-    const filt = (list) => list.filter((r) => !S.vegOnly || r.diet !== 'nonveg');
-    const slotBlock = (slot, title, time) => {
-      const list = filt(dishesFor(wk, S.day, slot));
-      return `<div class="slot-head"><span style="font-size:24px">${slot === 'morning' ? '☀️' : '🌙'}</span><div><h3>${title}</h3><div class="sub">${time}</div></div></div>
-        <div class="menu-card">${list.length ? list.map((r) => dishRow(r, slot, wk, S.day)).join('') : `<div class="empty small">No ${S.vegOnly ? 'veg ' : ''}${petKind()} bowl in this slot — try another day.</div>`}</div>`;
+    const vegOnly = S.vegOnly || (pet() && pet().diet === 'veg');
+    const sectionBlock = (s) => {
+      const r = dishOf(wk, S.day, s.id);
+      return `<div class="slot-head"><span style="font-size:24px">${s.emoji}</span><div><h3>${s.label}</h3><div class="sub">${s.sub}</div></div></div>
+        <div class="menu-card">${!r ? `<div class="empty small">No ${s.label.toLowerCase()} bowl on ${DAY_NAMES[S.day]} — try another day.</div>` : fitsPet(r) ? dishRow(r, s.id, wk, S.day) : `<div class="empty small"><b>${esc(r.name)}</b><br>Not for ${esc(pet().name)} — ${whyNot(r)}.</div>`}</div>`;
     };
-    const extras = db.recipes.filter((r) => r.course !== 'meal' && r.available && fitsPet(r));
+    const extras = db.recipes.filter((r) => r.course !== 'meal' && r.available && fitsPet(r) && (!vegOnly || r.diet === 'veg'));
     const c = me(); const p = pet();
     const st = dayState(wk, S.day);
     return `
@@ -268,14 +275,13 @@
       <div class="filters">
         ${c.pets.map((x) => `<button class="chip ${p && p.id === x.id ? 'on' : ''}" data-act="pet" data-id="${x.id}" aria-pressed="${p && p.id === x.id}">${petEmoji(x)} ${esc(x.name)}</button>`).join('')}
         ${p && p.diet === 'veg' ? '<span class="chip">🥦 Veg only</span>' : `<button class="veg-toggle" data-act="veg"><span class="switch ${S.vegOnly ? 'on' : ''}"></span>Veg only</button>`}
-        <span class="chip">${recommendedPortion()} portion</span>
+        <span class="chip">${recommendedPortion()} bowl</span>
       </div>
       ${menu.note ? `<div style="margin:6px 16px 0" class="small semibold"><span style="color:var(--mustard-deep)">${esc(menu.note)}</span></div>` : ''}
       ${st === 'past' ? `<div class="card" style="margin:12px 16px 0;padding:12px 14px;font-weight:700;font-size:13.5px">⏱ ${DAY_NAMES[S.day]}'s bowls have been served. Pick today or an upcoming day to order.</div>` : st === 'future' ? `<div class="card" style="margin:12px 16px 0;padding:12px 14px;font-weight:700;font-size:13.5px;background:var(--sage)">📅 Pre-order for ${fmtDay(FP.dateOf(wk, S.day))} — cooked fresh that morning.</div>` : ''}
-      ${slotBlock('morning', 'Morning bowl', 'Delivered 8–10 AM or with lunch')}
-      ${slotBlock('evening', 'Evening bowl', 'Delivered 6–8 PM')}
-      ${filt(extras).length ? `<div class="slot-head"><span style="font-size:24px">${petKind(p) === 'cat' ? '🐟' : '🦴'}</span><div><h3>Treats & add-ons</h3><div class="sub">Available every day</div></div></div>
-      <div class="menu-card">${filt(extras).map((r) => dishRow(r, 'anytime', wk, S.day)).join('')}</div>` : ''}
+      ${SECTIONS.filter((s) => !vegOnly || s.id === 'veg').map(sectionBlock).join('')}
+      ${extras.length ? `<div class="slot-head"><span style="font-size:24px">${petKind(p) === 'cat' ? '🐟' : '🦴'}</span><div><h3>Treats & add-ons</h3><div class="sub">Available every day</div></div></div>
+      <div class="menu-card">${extras.map((r) => dishRow(r, 'anytime', wk, S.day)).join('')}</div>` : ''}
       <div class="card" style="margin:20px 16px 0;padding:14px 16px;background:var(--mustard-soft);border:0"><b>🥗 Nutrition split</b><div class="small muted" style="margin-top:4px">Non-veg bowls: 50% protein · 25% carbs · 20% veg · 5% fat. Veg bowls: 30% protein · 30% carbs · 30% veg · 10% fat. Vegetarian diets can run short on taurine, L-carnitine & B12 — ask your vet about a supplement.</div></div>`}
       <div class="sign-off" style="font-size:30px">Every recipe is human-grade. 🐾</div>`;
   }
@@ -285,8 +291,8 @@
     let list = api.db.recipes.filter((r) => r.available && fitsPet(r));
     if (cat === 'dog' || cat === 'cat') list = list.filter((r) => r.course === 'meal');
     if (cat === 'puppy') list = list.filter((r) => r.course === 'meal' && (r.tags.includes('Puppy') || /egg|curd|khichdi/i.test(r.name)));
-    if (cat === 'kitten') list = list.filter((r) => r.course === 'meal' && (r.tags.includes('Kitten') || /pâté|tuna|fish/i.test(r.name)));
-    if (cat === 'veg') list = list.filter((r) => r.diet !== 'nonveg' && r.course === 'meal');
+    if (cat === 'kitten') list = list.filter((r) => r.course === 'meal' && (r.tags.includes('Kitten') || /pâté|tuna|fish|sardine/i.test(r.name)));
+    if (cat === 'veg' || cat === 'egg') list = list.filter((r) => r.diet === cat && r.course === 'meal');
     if (cat === 'treat') list = list.filter((r) => r.course === 'treat');
     if (cat === 'addon') list = list.filter((r) => r.course === 'addon');
     if (cat === 'gentle') list = list.filter((r) => /khichdi|congee|curd|pâté|rice/i.test(r.name));
@@ -295,22 +301,23 @@
   }
   function Search(cat) {
     const q = S.query.trim().toLowerCase(); const wk = thisWeek(); const day = FP.todayDay();
-    const titles = { dog: 'Dog meals', cat: 'Cat meals', puppy: 'For puppies', kitten: 'For kittens', veg: 'Veg & egg bowls', treat: 'Treats', addon: 'Add-ons', gentle: 'Gentle on tummies', best: 'Bestsellers' };
+    const titles = { dog: 'Dog meals', cat: 'Cat meals', puppy: 'For puppies', kitten: 'For kittens', egg: 'Egg meals', veg: 'Veg bowls', treat: 'Treats', addon: 'Add-ons', gentle: 'Gentle on tummies', best: 'Bestsellers' };
     let list = catList(cat);
     if (q) list = list.filter((r) => (r.name + ' ' + r.ingredients).toLowerCase().includes(q));
     const menu = api.publishedMenu(wk);
     const nextServing = (r) => {
       if (r.course !== 'meal') return { day, slot: 'anytime' };
       if (!menu) return null;
-      for (let i = DAYS.indexOf(day); i < 7; i++) for (const slot of FP.SLOTS) { const s = menu.days[DAYS[i]][slot]; if (s.nonveg === r.id || s.veg === r.id) return { day: DAYS[i], slot }; }
+      for (let i = DAYS.indexOf(day); i < 7; i++) if (FP.onMenu(menu, DAYS[i], r.id)) return { day: DAYS[i], slot: r.diet };
       return null;
     };
+    list = [...list.filter(nextServing), ...list.filter((r) => !nextServing(r))]; // dishes you can order first
     return `<header class="appbar"><a class="icon-btn" href="#/home">${icons.back}</a><label class="search" style="padding:9px 12px">${icons.search}<input id="q" placeholder="Search dishes or ingredients" value="${esc(S.query)}" data-oninput="q" autofocus></label></header>
       ${cat ? `<div style="padding:4px 16px 0"><span class="chip on">${titles[cat] || esc(cat)} <a href="#/search" aria-label="Clear">✕</a></span></div>` : ''}
       <div class="menu-card" style="margin-top:12px">${list.length ? list.map((r) => {
         const ns = nextServing(r);
         if (!ns) return `<div class="dish" style="opacity:.75"><div class="grow"><div class="row" style="gap:6px">${vmark(r.diet)}</div><h4>${esc(r.name)}</h4><div class="small muted">${esc(r.ingredients)}</div><div class="badge b-line" style="margin-top:6px">Not on this week's menu</div></div><div class="dish-img">${foodArt(r, 90)}</div></div>`;
-        return dishRow(r, ns.slot, wk, ns.day, `<div class="badge b-sage" style="margin-bottom:4px">${ns.slot === 'anytime' ? 'Available today' : `${ns.day === day ? 'Today' : DAY_NAMES[ns.day]} · ${ns.slot}`}</div>`);
+        return dishRow(r, ns.slot, wk, ns.day, `<div class="badge b-sage" style="margin-bottom:4px">${ns.slot === 'anytime' ? 'Available today' : `${ns.day === day ? 'Today' : DAY_NAMES[ns.day]} · ${FP.dietLabel(ns.slot)}`}</div>`);
       }).join('') : '<div class="empty"><div class="big">🔍</div>No dishes found.</div>'}</div>`;
   }
 
@@ -338,9 +345,9 @@
     const hasMeal = S.cart.items.some((i) => i.course === 'meal');
     if (S.useFreeMeal && (!R.available || !hasMeal)) S.useFreeMeal = false;
     const q = api.quote(S.cart.items, S.cart.coupon, { freeMeal: S.useFreeMeal });
-    if (!S.deliverySlot) S.deliverySlot = S.cart.items.some((i) => i.slot === 'morning') ? DELIVERY_SLOTS[0] : DELIVERY_SLOTS[2];
+    if (!S.deliverySlot) S.deliverySlot = DELIVERY_SLOTS[2];
     const toFree = db.settings.freeAbove - q.subtotal;
-    const slotLabel = { morning: '☀️ Morning bowl', evening: '🌙 Evening bowl', anytime: '🦴 Treat / add-on' };
+    const slotLabel = { ...Object.fromEntries(SECTIONS.map((s) => [s.id, `${s.emoji} ${s.label}`])), anytime: '🦴 Treat / add-on' };
     return `
       <header class="appbar"><a class="icon-btn" href="#/menu">${icons.back}</a><div class="grow"><b>FoodPeto Kitchen</b><div class="tiny muted">Delivering ${fmtDay(FP.dateOf(S.cart.week, S.cart.day))} · ${esc(a ? a.area : '')}</div></div></header>
       ${toFree > 0 ? `<div class="c-section" style="background:var(--sage)"><div class="small bold">Add ${money(toFree)} more for FREE delivery 🛵</div><div class="progress"><span style="width:${Math.min(100, (q.subtotal / db.settings.freeAbove) * 100)}%"></span></div></div>` : `<div class="c-section" style="background:var(--sage)"><div class="small bold">🎉 Yay! You get free delivery on this order</div></div>`}
@@ -451,14 +458,18 @@
       <div class="eyebrow" style="margin:14px 0 10px">Past orders</div>${past.map(card).join('') || '<p class="muted small">None yet.</p>'}</div>`;
   }
 
+  const activePlans = () => api.db.plans.filter((x) => x.active);
+  function planPrices(pl) {
+    return `<table class="plan-prices"><thead><tr><th></th>${FP.PORTIONS.map((x) => `<th>${x.id}</th>`).join('')}</tr></thead><tbody>${SECTIONS.map((s) => `<tr><td>${s.emoji} ${s.label}</td>${FP.PORTIONS.map((x) => `<td><b>${money(FP.planPrice(pl, s.id, x.id))}</b></td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  }
   function Plans() {
     const db = api.db; const c = me(); const subs = db.subscriptions;
-    return `<div class="week-head"><div class="row between"><a href="#/home" class="row semibold" style="color:var(--sage-deep)">${icons.back} Home</a></div><div class="eyebrow" style="color:#E8C27E;margin-top:12px">Flexible meal plans</div><h1>Fresh bowls on autopilot</h1><p class="small" style="opacity:.85;margin-top:4px">Daily, weekly, or monthly. Pause, skip, or change meals anytime.</p></div>
-      ${subs.length ? `<div class="section"><div class="section-title"><h2>Your subscriptions</h2></div>${subs.map((s) => { const pl = db.plans.find((x) => x.id === s.planId) || { name: 'Plan', days: 1 }; const p = c.pets.find((x) => x.id === s.petId); const left = Math.max(0, Math.ceil((s.start + pl.days * 864e5 - Date.now()) / 864e5)); return `<div class="card" style="padding:14px 16px;margin-bottom:10px"><div class="row between"><b>${esc(pl.name)} · ${petEmoji(p)} ${esc(p ? p.name : '')}</b><span class="badge ${s.status === 'active' ? 'b-sage' : 'b-mustard'}">${s.status}</span></div><div class="small muted">${s.diet === 'veg' ? 'Veg' : 'Non-veg'} · ${esc(s.slot)} · ${left} days left</div><div class="progress"><span style="width:${100 - (left / pl.days) * 100}%"></span></div><div class="row" style="margin-top:10px">${s.status === 'active' ? `<button class="btn btn-ghost btn-sm" data-act="sub" data-id="${s.id}" data-v="paused">Pause</button>` : `<button class="btn btn-primary btn-sm" data-act="sub" data-id="${s.id}" data-v="active">Resume</button>`}</div></div>`; }).join('')}</div>` : ''}
-      <div class="section"><div class="col" style="gap:14px">${db.plans.map((pl, i) => `<div class="card plan ${i === 1 ? 'feature' : ''}"><span class="ribbon">${esc(pl.badge)}</span>
-        <div class="eyebrow">${pl.days} days · ${pl.days * pl.mealsPerDay} meals</div><h3 style="font-size:22px;margin:4px 0">${esc(pl.name)}</h3>
-        <div class="row" style="align-items:baseline;gap:8px"><span class="pp">${money(pl.price)}</span><s class="faint">${money(pl.mrp)}</s><span class="badge b-sage">Save ${Math.round((1 - pl.price / pl.mrp) * 100)}%</span></div>
-        <div class="small muted" style="margin:4px 0 10px">${money(Math.round(pl.price / (pl.days * pl.mealsPerDay)))} per meal · ${esc(pl.desc)}</div>
+    return `<div class="week-head"><div class="row between"><a href="#/home" class="row semibold" style="color:var(--sage-deep)">${icons.back} Home</a></div><div class="eyebrow" style="color:#E8C27E;margin-top:12px">Flexible meal plans</div><h1>Fresh bowls on autopilot</h1><p class="small" style="opacity:.85;margin-top:4px">Weekly or monthly. Pause, skip, or change meals anytime.</p></div>
+      ${subs.length ? `<div class="section"><div class="section-title"><h2>Your subscriptions</h2></div>${subs.map((s) => { const pl = db.plans.find((x) => x.id === s.planId) || { name: 'Plan', days: 1 }; const p = c.pets.find((x) => x.id === s.petId); const left = Math.max(0, Math.ceil((s.start + pl.days * 864e5 - Date.now()) / 864e5)); return `<div class="card" style="padding:14px 16px;margin-bottom:10px"><div class="row between"><b>${esc(pl.name)} · ${petEmoji(p)} ${esc(p ? p.name : '')}</b><span class="badge ${s.status === 'active' ? 'b-sage' : 'b-mustard'}">${s.status}</span></div><div class="small muted">${FP.dietLabel(s.diet)}${s.portion ? ` · ${esc(s.portion)}` : ''} · ${esc(s.slot)} · ${left} days left</div><div class="progress"><span style="width:${100 - (left / pl.days) * 100}%"></span></div><div class="row" style="margin-top:10px">${s.status === 'active' ? `<button class="btn btn-ghost btn-sm" data-act="sub" data-id="${s.id}" data-v="paused">Pause</button>` : `<button class="btn btn-primary btn-sm" data-act="sub" data-id="${s.id}" data-v="active">Resume</button>`}</div></div>`; }).join('')}</div>` : ''}
+      <div class="section"><div class="col" style="gap:14px">${activePlans().map((pl, i) => `<div class="card plan ${i === 1 ? 'feature' : ''}"><span class="ribbon">${esc(pl.badge)}</span>
+        <div class="eyebrow">${pl.days * pl.mealsPerDay} bowls · ${pl.days} days</div><h3 style="font-size:22px;margin:4px 0">${esc(pl.name)}</h3>
+        ${pl.prices ? `<div class="small muted" style="margin:4px 0 8px">${esc(pl.desc)}</div>${planPrices(pl)}` : `<div class="row" style="align-items:baseline;gap:8px"><span class="pp">${money(pl.price)}</span>${pl.mrp > pl.price ? `<s class="faint">${money(pl.mrp)}</s><span class="badge b-sage">Save ${Math.round((1 - pl.price / pl.mrp) * 100)}%</span>` : ''}</div>
+        <div class="small muted" style="margin:4px 0 10px">${money(Math.round(pl.price / (pl.days * pl.mealsPerDay)))} per meal · ${esc(pl.desc)}</div>`}
         <div class="col" style="gap:4px;margin-bottom:14px"><span class="perk">Follows the weekly menu</span><span class="perk">Allergen-safe swaps included</span><span class="perk">Free delivery on every drop</span></div>
         <button class="btn ${i === 1 ? 'btn-primary' : 'btn-ghost'} btn-block" data-act="plan" data-id="${pl.id}">Choose ${esc(pl.name)}</button></div>`).join('')}</div></div>
       <div class="sign-off" style="font-size:30px">Pause, skip or cancel anytime. 🐾</div>`;
@@ -563,10 +574,10 @@
     const rec = recommendedPortion(); let pick = rec; let qty = 1;
     const draw = () => `<div class="row" style="gap:14px;margin-bottom:14px">${foodArt(r, 64)}<div><div class="row" style="gap:6px">${vmark(r.diet)}<b style="font-size:17px">${esc(r.name)}</b></div><div class="small muted">${esc(r.ingredients)}</div></div></div>
         <div class="bold" style="margin-bottom:8px">Choose portion <span class="faint small">· required</span></div>
-        ${FP.PORTIONS.map((p) => `<button class="portion ${pick === p.id ? 'on' : ''}" data-act="ps-pick" data-v="${p.id}"><span class="radio ${pick === p.id ? 'on' : ''}"></span><div class="grow"><b>${p.label}</b> ${p.id === rec && pet() ? `<span class="badge b-mustard">Best for ${esc(pet().name)}</span>` : ''}<div class="tiny muted">${p.hint}</div></div><b>${money(FP.portionPrice(r.price, p.id))}</b></button>`).join('')}
+        ${FP.PORTIONS.map((p) => `<button class="portion ${pick === p.id ? 'on' : ''}" data-act="ps-pick" data-v="${p.id}"><span class="radio ${pick === p.id ? 'on' : ''}"></span><div class="grow"><b>${p.label}</b> ${p.id === rec && pet() ? `<span class="badge b-mustard">Best for ${esc(pet().name)}</span>` : ''}<div class="tiny muted">${p.hint}</div></div><b>${money(priceOf(r, p.id))}</b></button>`).join('')}
         <p class="tiny muted" style="margin:4px 0 0">You can add comments, customizations and allergies at checkout.</p>
         <div class="row" style="margin-top:14px;gap:12px"><div class="add-btn" style="min-width:110px;height:48px"><button data-act="ps-q" data-d="-1">−</button><span>${qty}</span><button data-act="ps-q" data-d="1">+</button></div>
-        <button class="btn btn-primary btn-lg grow" data-act="ps-add">Add item · ${money(FP.portionPrice(r.price, pick) * qty)}</button></div>`;
+        <button class="btn btn-primary btn-lg grow" data-act="ps-add">Add item · ${money(priceOf(r, pick) * qty)}</button></div>`;
     const el = sheet(`<div id="ps">${draw()}</div>`); const box = el.querySelector('#ps');
     el.addEventListener('click', (e) => {
       const b = e.target.closest('[data-act]'); if (!b) return; e.stopPropagation();
@@ -627,6 +638,7 @@
   function deleteAccountSheet() {
     const el = sheet(`<h3 style="font-size:20px;margin-bottom:4px;color:var(--danger)">Delete account</h3>
       <p class="small muted" style="margin-bottom:12px">This permanently deletes your FoodPeto account — your profile, pets, addresses and meal plans will be removed and you'll be logged out everywhere. This can't be undone.</p>
+      <a class="link small" href="/delete-account/" target="_blank" rel="noopener" style="display:inline-block;margin-bottom:12px">Account deletion terms</a>
       <form id="delacc" class="col" style="gap:12px"><div class="field"><label>Email</label><input class="input" type="email" name="email" autocomplete="username" required></div>
       <div class="field"><label>Password</label><input class="input" type="password" name="password" autocomplete="current-password" required></div>
       <button class="btn btn-danger btn-block btn-lg">Delete my account</button></form>`);
@@ -711,27 +723,29 @@
     reorder(el) {
       const o = api.order(el.dataset.id); const wk = thisWeek(); const day = FP.todayDay(); let skipped = 0;
       clearCart();
-      o.items.forEach((i) => { const r = api.recipe(i.recipeId); if (r && r.available && fitsPet(r) && (r.course !== 'meal' || onMenu(wk, day, r.id))) addLine(r, i.portion, i.slot, wk, day, i.qty); else skipped += 1; });
+      o.items.forEach((i) => { const r = api.recipe(i.recipeId); if (r && r.available && fitsPet(r) && (r.course !== 'meal' || onMenu(wk, day, r.id))) addLine(r, r.course === 'meal' ? (FP.PORTIONS.some((x) => x.id === i.portion) ? i.portion : recommendedPortion()) : 'Pack', r.course === 'meal' ? r.diet : 'anytime', wk, day, i.qty); else skipped += 1; });
       if (!S.cart.items.length) { toast('Those dishes aren\'t on today\'s menu — pick from this week\'s menu'); location.hash = '#/menu'; return; }
       if (skipped) toast(`${skipped} item${skipped > 1 ? 's aren\'t' : ' isn\'t'} on today's menu and ${skipped > 1 ? 'were' : 'was'} skipped`);
       location.hash = '#/cart';
     },
     plan(el) {
-      const pl = api.plan(el.dataset.id); const c = me(); let p = pet(); let diet = p.diet === 'veg' ? 'veg' : 'nonveg'; let slot = DELIVERY_SLOTS[2];
-      const draw = () => `<div class="eyebrow">${pl.days} days · ${pl.days * pl.mealsPerDay} meals</div><h3 style="font-size:22px;margin:4px 0 14px">${esc(pl.name)} — ${money(pl.price)}</h3>
+      const pl = api.plan(el.dataset.id); const c = me(); let p = pet(); let diet = p.diet === 'veg' ? 'veg' : 'nonveg'; let portion = recommendedPortion(); let slot = DELIVERY_SLOTS[2];
+      const draw = () => `<div class="eyebrow">${pl.days * pl.mealsPerDay} bowls · ${pl.days} days</div><h3 style="font-size:22px;margin:4px 0 14px">${esc(pl.name)} — ${money(FP.planPrice(pl, diet, portion))}</h3>
         <div class="field"><label>For</label><div class="pets-row">${c.pets.map((x) => `<button class="pet-chip ${p.id === x.id ? 'on' : ''}" data-x="pet" data-v="${x.id}"><span class="pe">${petEmoji(x)}</span>${esc(x.name)}</button>`).join('')}</div></div>
-        <div class="field" style="margin-top:12px"><label>Diet</label><div class="seg">${[['nonveg', '🍗 Non-veg'], ['veg', '🥦 Veg']].map(([v, l]) => `<button data-x="diet" data-v="${v}" class="${diet === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+        <div class="field" style="margin-top:12px"><label>Bowls</label><div class="seg">${SECTIONS.filter((s) => p.diet !== 'veg' || s.id === 'veg').map((s) => `<button data-x="diet" data-v="${s.id}" class="${diet === s.id ? 'on' : ''}">${s.emoji} ${s.label}</button>`).join('')}</div></div>
+        ${pl.prices ? `<div class="field" style="margin-top:12px"><label>Bowl size</label><div class="seg">${FP.PORTIONS.map((x) => `<button data-x="portion" data-v="${x.id}" class="${portion === x.id ? 'on' : ''}">${x.id}</button>`).join('')}</div></div>` : ''}
         <div class="field" style="margin-top:12px"><label>Delivery time</label><div class="row wrap">${DELIVERY_SLOTS.map((s) => `<button class="chip ${slot === s ? 'on' : ''}" data-x="slot" data-v="${s}">${s}</button>`).join('')}</div></div>
         <div class="card" style="padding:12px;margin-top:14px;background:var(--sage);border:0"><b>Starts tomorrow</b><div class="small muted">Delivered to ${esc(addr().label)} · ${esc(addr().line)}</div></div>
-        <button class="btn btn-primary btn-block btn-lg" style="margin-top:14px" data-x="go">Subscribe · ${money(pl.price)}</button>
+        <button class="btn btn-primary btn-block btn-lg" style="margin-top:14px" data-x="go">Subscribe · ${money(FP.planPrice(pl, diet, portion))}</button>
         <p class="tiny faint center" style="margin-top:8px">Test mode — no payment is taken.</p>`;
       const el2 = sheet(`<div id="pls">${draw()}</div>`);
       el2.addEventListener('click', async (e) => {
         const b = e.target.closest('[data-x]'); if (!b) return;
-        if (b.dataset.x === 'pet') p = c.pets.find((x) => x.id === b.dataset.v);
+        if (b.dataset.x === 'pet') { p = c.pets.find((x) => x.id === b.dataset.v); if (p.diet === 'veg') diet = 'veg'; portion = p.weight < 10 ? '250 g' : '500 g'; }
         if (b.dataset.x === 'diet') diet = b.dataset.v;
+        if (b.dataset.x === 'portion') portion = b.dataset.v;
         if (b.dataset.x === 'slot') slot = b.dataset.v;
-        if (b.dataset.x === 'go') { if (await api.call('subscribePlan', { planId: pl.id, petId: p.id, diet, slot })) { closeSheet(); toast(`🎉 ${esc(pl.name)} activated for ${esc(p.name)}`); } return; }
+        if (b.dataset.x === 'go') { if (await api.call('subscribePlan', { planId: pl.id, petId: p.id, diet, portion, slot })) { closeSheet(); toast(`🎉 ${esc(pl.name)} activated for ${esc(p.name)}`); } return; }
         el2.querySelector('#pls').innerHTML = draw();
       });
     },

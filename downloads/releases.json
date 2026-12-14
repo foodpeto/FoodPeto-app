@@ -1,16 +1,18 @@
 {
   "customer": {
-    "versionCode": 3,
-    "versionName": "2.0.0",
-    "url": "/downloads/foodpeto-2.0.0.apk",
-    "sizeMB": 50.5,
+    "versionCode": 4,
+    "versionName": "2.0.1",
+    "url": "/downloads/foodpeto-2.0.1.apk",
+    "sizeMB": 50.78,
     "notes": [
-      "Bug fixes and improvements"
+      "Fixes app not opening",
+      "Connects to the FoodPeto server out of the box",
+      "Delete account option"
     ],
     "minVersionCode": 0,
     "package": "com.foodpeto.customer",
     "server": "http://107.20.152.205",
-    "builtAt": "2026-12-07T04:32:50.278Z"
+    "builtAt": "2026-12-08T01:36:56.952Z"
   },
   "partner": {
     "versionCode": 2,

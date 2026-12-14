@@ -5,14 +5,13 @@ import '../../core/constants.dart';
 import '../../core/format.dart';
 import '../../core/logic.dart';
 import '../../core/theme.dart';
-import '../../models/catalog.dart';
 import '../../routing/app_scope.dart';
 import '../customer_app.dart';
 import '../customer_controller.dart';
 import '../customer_logic.dart';
 import '../widgets.dart';
 
-/// Weekly menu (#/menu): this/next week, day tabs, pet filter, veg-only, morning & evening bowls, treats & add-ons.
+/// Weekly menu (#/menu): this/next week, day tabs, pet filter, veg-only, Non-veg / Egg meal / Veg sections, treats & add-ons.
 class MenuScreen extends StatelessWidget {
   const MenuScreen({super.key});
 
@@ -26,17 +25,23 @@ class MenuScreen extends StatelessWidget {
     final menu = db.publishedMenu(wk);
     // On this week, a past day jumps back to today unless the user picked it.
     if (c.weekOffset == 0 && dayState(wk, c.day) == 'past' && !c.dayTouched) c.day = todayDay();
-    List<Recipe> filt(List<Recipe> l) => l.where((r) => !c.vegOnly || r.diet != 'nonveg').toList();
-    final extras = filt(db.recipes.where((r) => r.course != 'meal' && r.available && fitsPet(r, p)).toList());
+    final vegOnly = c.vegOnly || p?.diet == 'veg';
+    final extras = db.recipes.where((r) => r.course != 'meal' && r.available && fitsPet(r, p) && (!vegOnly || r.diet == 'veg')).toList();
     final st = dayState(wk, c.day);
 
-    Widget slotBlock(String slot, String title, String time) {
-      final list = filt(dishesFor(db, wk, c.day, slot, p));
+    Widget sectionBlock(MenuSection s) {
+      final r = dishOf(db, wk, c.day, s.id);
+      Widget note(String t) => Padding(padding: const EdgeInsets.all(18), child: Text(t, textAlign: TextAlign.center, style: FP.small));
       return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        _SlotHead(emoji: slot == 'morning' ? '☀️' : '🌙', title: title, sub: time),
-        MenuCard(children: list.isEmpty
-            ? [Padding(padding: const EdgeInsets.all(18), child: Text('No ${c.vegOnly ? 'veg ' : ''}${petKind(p)} bowl in this slot — try another day.', style: FP.small))]
-            : [for (final r in list) DishRow(recipe: r, slot: slot, week: wk, day: c.day)]),
+        _SlotHead(emoji: s.emoji, title: s.label, sub: s.sub),
+        MenuCard(children: [
+          if (r == null)
+            note('No ${s.label.toLowerCase()} bowl on ${kDayNames[c.day]} — try another day.')
+          else if (p != null && !fitsPet(r, p))
+            note('${r.name}\nNot for ${p.name} — ${whyNot(r, p)}.')
+          else
+            DishRow(recipe: r, slot: s.id, week: wk, day: c.day),
+        ]),
       ]);
     }
 
@@ -125,7 +130,7 @@ class MenuScreen extends StatelessWidget {
                 ]),
               ),
             const SizedBox(width: 8),
-            FpChip('${recommendedPortion(p)} portion'),
+            FpChip('${recommendedPortion(p)} bowl'),
           ]),
         ),
         if (menu.note.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(16, 6, 16, 0), child: Text(menu.note, style: const TextStyle(color: FP.mustardDeep, fontWeight: FontWeight.w700, fontSize: 13))),
@@ -139,8 +144,8 @@ class MenuScreen extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
             child: FpCard(color: FP.sage, padding: const EdgeInsets.all(12), child: Text('📅 Pre-order for ${fmtDay(dateOf(wk, c.day))} — cooked fresh that morning.', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5))),
           ),
-        slotBlock('morning', 'Morning bowl', 'Delivered 8–10 AM or with lunch'),
-        slotBlock('evening', 'Evening bowl', 'Delivered 6–8 PM'),
+        for (final s in kSections)
+          if (!vegOnly || s.id == 'veg') sectionBlock(s),
         if (extras.isNotEmpty) ...[
           _SlotHead(emoji: petKind(p) == 'cat' ? '🐟' : '🦴', title: 'Treats & add-ons', sub: 'Available every day'),
           MenuCard(children: [for (final r in extras) DishRow(recipe: r, slot: 'anytime', week: wk, day: c.day)]),

@@ -21,8 +21,16 @@ class AppConfig {
       if (base.port == 5180) return base.replace(port: 5173).origin;
       return base.origin;
     }
-    return 'http://10.0.2.2:5173'; // the host computer, as seen from the Android emulator
+    // Live FoodPeto server, so a plain `flutter build apk` also works on real phones.
+    // For the Android emulator against a PC server: --dart-define=API_BASE=http://10.0.2.2:5173
+    return productionServer;
   }
+
+  /// The live backend (EC2). Change this when the server moves (e.g. to an https:// domain).
+  static const productionServer = 'http://107.20.152.205';
+
+  /// Public "Account deletion terms" page, linked from the delete account sheet.
+  static const accountDeletionUrl = '$productionServer/delete-account/';
 
   /// Same normalisation as the old shell's setServer(): trim, add http://, drop trailing slashes.
   static String normalizeServer(String url) {

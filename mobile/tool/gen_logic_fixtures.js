@@ -15,16 +15,16 @@ const coupons = [
   { code: 'OLD', desc: '', type: 'flat', value: 50, max: 50, min: 0, active: false },
 ];
 const recipes = [
-  { id: 'r1', course: 'meal', price: 179 }, { id: 'r2', course: 'meal', price: 249 }, { id: 't1', course: 'treat', price: 99 }, { id: 'a1', course: 'addon', price: 49 },
+  { id: 'r1', course: 'meal', price: 179, price500: 259 }, { id: 'r2', course: 'meal', price: 249 }, { id: 't1', course: 'treat', price: 99 }, { id: 'a1', course: 'addon', price: 49 },
 ];
-const line = (recipeId, portion, qty, course) => { const r = recipes.find((x) => x.id === recipeId); return { recipeId, course, price: course === 'meal' ? L.portionPrice(r.price, portion) : r.price, qty }; };
+const line = (recipeId, portion, qty, course) => { const r = recipes.find((x) => x.id === recipeId); return { recipeId, course, price: course === 'meal' ? L.portionPrice(r, portion) : r.price, qty }; };
 const carts = [
   [],
-  [line('r1', 'Small', 1, 'meal')],
-  [line('r1', 'Regular', 2, 'meal'), line('t1', 'Pack', 1, 'treat')],
-  [line('r2', 'Large', 1, 'meal'), line('r1', 'Small', 3, 'meal'), line('a1', 'Pack', 2, 'addon')],
+  [line('r1', '250 g', 1, 'meal')],
+  [line('r1', '500 g', 2, 'meal'), line('t1', 'Pack', 1, 'treat')],
+  [line('r2', '500 g', 1, 'meal'), line('r1', '250 g', 3, 'meal'), line('a1', 'Pack', 2, 'addon')],
   [line('t1', 'Pack', 1, 'treat')],
-  [line('r2', 'Regular', 1, 'meal')],
+  [line('r2', '250 g', 1, 'meal')],
   [{ recipeId: 'r2', price: 349, qty: 1 }], // no course on the line → looked up from recipes
 ];
 const quotes = [];
@@ -32,7 +32,7 @@ for (const items of carts) for (const coupon of [null, 'WELCOME50', 'freshpaw', 
   quotes.push({ items, coupon, freeMeal, out: L.quote({ settings, coupons, recipes }, items, coupon, { freeMeal }) });
 }
 const portions = [];
-for (const base of [49, 99, 179, 185, 249, 263, 349]) for (const p of ['Small', 'Regular', 'Large', 'Pack']) portions.push({ base, portion: p, out: L.portionPrice(base, p) });
+for (const base of [49, 99, 179, 185, 249, 263, 349]) for (const price500 of [null, 290]) for (const p of ['250 g', '500 g', 'Pack']) portions.push({ base, price500, portion: p, out: L.portionPrice({ price: base, price500 }, p) });
 const dates = [];
 for (let i = 0; i < 800; i += 3) {
   const d = new Date(2024, 11, 20); d.setDate(d.getDate() + i);

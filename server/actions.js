@@ -96,7 +96,7 @@ function cleanAddress(a) {
 }
 function isOnMenu(st, week, day, recipeId) {
   const m = st.menus[week]; if (!m || m.status !== 'published') return false;
-  return L.SLOTS.some((s) => m.days[day][s].nonveg === recipeId || m.days[day][s].veg === recipeId);
+  return L.onMenu(m, day, recipeId);
 }
 
 const customer = {
@@ -123,11 +123,11 @@ const customer = {
       const r = recipe(st, i.recipeId) || fail('A dish in your cart no longer exists');
       if (!r.available) fail(`${r.name} is sold out`);
       if (!r.species.includes(pet.species)) fail(`${r.name} is made for ${r.species.join(' & ')}s — not suitable for ${pet.name}`);
-      if (pet.diet === 'veg' && r.diet === 'nonveg') fail(`${r.name} is non-veg — ${pet.name}'s profile is set to veg`);
+      if (pet.diet === 'veg' && r.diet !== 'veg') fail(`${r.name} isn't veg — ${pet.name}'s profile is set to veg`);
       if (r.course === 'meal' && !isOnMenu(st, p.week, p.day, r.id)) fail(`${r.name} isn't on ${L.DAY_NAMES[p.day]}'s menu`);
-      const portion = r.course === 'meal' ? (L.PORTIONS.some((x) => x.id === i.portion) ? i.portion : 'Small') : 'Pack';
-      const slot = ['morning', 'evening', 'anytime'].includes(i.slot) ? i.slot : 'anytime';
-      return { recipeId: r.id, name: r.name, diet: r.diet, course: r.course, price: L.portionPrice(r.price, portion), qty: Math.round(num(i.qty, 1, 20, 1)), portion, slot, day: p.day };
+      const portion = r.course === 'meal' ? (L.PORTIONS.some((x) => x.id === i.portion) ? i.portion : fail(`Bowls now come in 250 g and 500 g — add ${r.name} again, or update the app`)) : 'Pack';
+      const slot = r.course === 'meal' ? r.diet : 'anytime'; // menu section
+      return { recipeId: r.id, name: r.name, diet: r.diet, course: r.course, price: r.course === 'meal' ? L.portionPrice(r, portion) : r.price, qty: Math.round(num(i.qty, 1, 20, 1)), portion, slot, day: p.day };
     });
     if (p.coupon) { const q = L.quote(st, items, p.coupon); if (q.couponError) fail(q.couponError); }
     const r = rewards(c); const freeMeal = !!p.useFreeMeal;
@@ -145,7 +145,11 @@ const customer = {
     const c = me(st, ctx); const plan = st.plans.find((x) => x.id === p.planId && x.active) || fail('Plan not available');
     const pet = c.pets.find((x) => x.id === p.petId) || fail('Choose a pet');
     if (!L.DELIVERY_SLOTS.includes(p.slot)) fail('Choose a delivery time');
-    const s = { id: 'S' + (1000 + st.subscriptions.length + 1), customerId: c.id, planId: plan.id, petId: pet.id, diet: p.diet === 'veg' ? 'veg' : 'nonveg', slot: p.slot, start: Date.now(), status: 'active' };
+    if (!L.SECTION_IDS.includes(p.diet)) fail('Choose non-veg, egg or veg bowls');
+    if (pet.diet === 'veg' && p.diet !== 'veg') fail(`${pet.name}'s profile is set to veg — choose veg bowls`);
+    if (plan.prices && !L.PORTIONS.some((x) => x.id === p.portion)) fail('Choose a bowl size — update the app if you don\'t see the option');
+    const portion = plan.prices ? p.portion : null;
+    const s = { id: 'S' + (1000 + st.subscriptions.length + 1), customerId: c.id, planId: plan.id, petId: pet.id, diet: p.diet, portion, price: L.planPrice(plan, p.diet, portion), slot: p.slot, start: Date.now(), status: 'active' };
     st.subscriptions.push(s); return { id: s.id };
   },
   requestVet(st, ctx, p = {}) {
@@ -265,8 +269,9 @@ const admin = {
   },
   saveMenu(st, ctx, week, menu, publish) {
     if (!L.isWeekKey(week)) fail('Invalid week');
-    const clean = L.emptyMenu(); const ids = new Set(st.recipes.map((r) => r.id));
-    L.DAYS.forEach((d) => L.SLOTS.forEach((s) => ['nonveg', 'veg'].forEach((k) => { const v = menu && menu.days && menu.days[d] && menu.days[d][s] && menu.days[d][s][k]; clean.days[d][s][k] = ids.has(v) ? v : null; })));
+    const clean = L.emptyMenu(); const days = (menu && menu.days) || {};
+    if (L.DAYS.some((d) => days[d] && (days[d].morning || days[d].evening))) fail('The menu now has Non-veg, Egg meal and Veg sections — update the app to edit it');
+    L.DAYS.forEach((d) => L.SECTION_IDS.forEach((s) => { const r = days[d] && recipe(st, days[d][s]); clean.days[d][s] = r && r.course === 'meal' && r.diet === s ? r.id : null; }));
     const prev = st.menus[week];
     clean.note = str(menu && menu.note, 200);
     clean.status = publish === undefined ? (prev ? prev.status : 'draft') : publish ? 'published' : 'draft';
@@ -279,6 +284,7 @@ const admin = {
       diet: ['veg', 'nonveg', 'egg'].includes(r.diet) ? r.diet : 'nonveg', course: ['meal', 'treat', 'addon'].includes(r.course) ? r.course : 'meal',
       price: Math.round(num(r.price, 1, 10000, 100)), kcal: Math.round(num(r.kcal, 0, 5000)), species: strList(r.species, 2).filter((s) => ['dog', 'cat'].includes(s)),
       tags: strList(r.tags, 3, 30), art: Array.isArray(r.art) ? r.art.slice(0, 5).map((x) => str(x, 12)) : ['🍲', '', '', '#F4EAD5', '#E7CF9F'], available: r.available !== false };
+    if (r.price500 !== undefined) clean.price500 = r.price500 ? Math.round(num(r.price500, 1, 10000, clean.price)) : null;
     if (!clean.species.length) fail('Pick at least one species');
     const i = st.recipes.findIndex((x) => x.id === clean.id);
     if (i >= 0) st.recipes[i] = { ...st.recipes[i], ...clean }; else st.recipes.push({ ...clean, rating: 4.5, ratings: 0 });
@@ -286,7 +292,7 @@ const admin = {
   },
   deleteRecipe(st, ctx, id) {
     st.recipes = st.recipes.filter((r) => r.id !== id);
-    Object.values(st.menus).forEach((m) => L.DAYS.forEach((d) => L.SLOTS.forEach((s) => ['nonveg', 'veg'].forEach((k) => { if (m.days[d][s][k] === id) m.days[d][s][k] = null; }))));
+    Object.values(st.menus).forEach((m) => L.DAYS.forEach((d) => L.SECTION_IDS.forEach((s) => { if (m.days[d][s] === id) m.days[d][s] = null; })));
     return { ok: true };
   },
   updateSettings(st, ctx, patch = {}) {
@@ -313,6 +319,10 @@ const admin = {
   updatePlan(st, ctx, id, patch = {}) {
     const p = st.plans.find((x) => x.id === id) || fail('Unknown plan');
     if (patch.price !== undefined) p.price = Math.round(num(patch.price, 1, 100000, p.price));
+    if (patch.prices && p.prices) {
+      L.SECTION_IDS.forEach((d) => L.PORTIONS.forEach(({ id: size }) => { const v = patch.prices[d] && patch.prices[d][size]; if (v !== undefined) p.prices[d][size] = Math.round(num(v, 1, 100000, p.prices[d][size])); }));
+      p.price = L.planFrom(p);
+    }
     if (patch.mrp !== undefined) p.mrp = Math.round(num(patch.mrp, 1, 100000, p.mrp));
     if (patch.active !== undefined) p.active = !!patch.active; return { ok: true };
   },

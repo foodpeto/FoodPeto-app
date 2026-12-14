@@ -53,9 +53,10 @@ String uid(String p) {
 }
 
 // ---------- pricing ----------
-int portionPrice(num base, String portion) {
-  final p = kPortions.where((x) => x.id == portion).firstOrNull;
-  return jsRound(base * (p?.mult ?? 1));
+/// price = 250 g bowl (or one pack), price500 = 500 g bowl; dishes without a 500 g price fall back to 1.45×.
+int portionPrice(Recipe r, String portion) {
+  if (portion != '500 g') return r.price;
+  return r.price500 != null && r.price500 != 0 ? r.price500! : jsRound(r.price * 1.45);
 }
 
 /// A cart/order line as logic.js sees it.

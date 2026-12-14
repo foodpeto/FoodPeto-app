@@ -1,13 +1,12 @@
 /* FoodPeto Admin — kitchen operations + weekly-menu publisher */
 (function () {
-  const { api, DAYS, DAY_NAMES } = FP;
+  const { api, DAYS, DAY_NAMES, SECTIONS, SECTION_IDS, PORTIONS } = FP;
   const { esc, money, icons, foodArt, vmark, toast, sheet, closeSheet, timeAgo, fmtTime, fmtDay, statusBadge } = UI;
   const app = document.getElementById('app');
   const S = { week: FP.weekKey(), draft: null, draftWeek: null, dirty: false, rq: '', rdiet: 'all', seen: null };
 
   const isToday = (t) => new Date(t).toDateString() === new Date().toDateString();
   const live = () => api.db.orders.filter((o) => !['delivered', 'cancelled'].includes(o.status));
-  const fitsSlot = (r, slotDiet) => (slotDiet === 'veg' ? r.diet !== 'nonveg' : r.diet === 'nonveg');
   const petLabel = (o) => (o.petName ? `${o.petSpecies === 'cat' ? '🐱' : '🐶'} ${o.petName}` : '');
   const per = () => api.db.settings.referralsPerReward || 5;
 
@@ -116,18 +115,17 @@
     if (weekArg && weekArg !== S.week) { S.week = weekArg; S.draft = null; }
     if (S.draftWeek !== S.week || !S.draft) { const m = api.menu(S.week); S.draft = JSON.parse(JSON.stringify(m || FP.emptyMenu())); S.draftWeek = S.week; S.dirty = false; }
     const m = api.menu(S.week); const d = S.draft; const recipes = api.db.recipes.filter((r) => r.course === 'meal');
-    const cols = [['morning', 'nonveg', '☀️ Morning · Non-veg'], ['morning', 'veg', '☀️ Morning · Veg'], ['evening', 'nonveg', '🌙 Evening · Non-veg'], ['evening', 'veg', '🌙 Evening · Veg']];
-    const filled = DAYS.reduce((a, day) => a + cols.filter(([s, k]) => d.days[day][s][k]).length, 0);
+    const filled = DAYS.reduce((a, day) => a + SECTION_IDS.filter((s) => d.days[day][s]).length, 0);
     const isCur = S.week === FP.weekKey(); const past = FP.weekStart(S.week) < FP.weekStart(FP.weekKey());
     const st = m ? m.status : 'none';
-    const cell = (day, slot, k) => { const id = d.days[day][slot][k]; const r = id && api.recipe(id); return `<div class="cell">${r ? foodArt(r, 40) : '<div class="food" style="width:40px;height:40px;background:var(--cream-soft);border:1.5px dashed var(--line)"></div>'}<select class="${id ? '' : 'empty'}" data-onchange="cell" data-day="${day}" data-slot="${slot}" data-k="${k}" ${past ? 'disabled' : ''} aria-label="${DAY_NAMES[day]} ${slot} ${k}"><option value="">— Choose dish —</option>${recipes.filter((x) => fitsSlot(x, k)).map((x) => `<option value="${x.id}" ${x.id === id ? 'selected' : ''}>${esc(x.name)}${x.available ? '' : ' (unavailable)'}</option>`).join('')}</select></div>`; };
+    const cell = (day, s) => { const id = d.days[day][s.id]; const r = id && api.recipe(id); return `<div class="cell">${r ? foodArt(r, 40) : '<div class="food" style="width:40px;height:40px;background:var(--cream-soft);border:1.5px dashed var(--line)"></div>'}<select class="${id ? '' : 'empty'}" data-onchange="cell" data-day="${day}" data-section="${s.id}" ${past ? 'disabled' : ''} aria-label="${DAY_NAMES[day]} ${s.label}"><option value="">— Choose dish —</option>${recipes.filter((x) => x.diet === s.id).map((x) => `<option value="${x.id}" ${x.id === id ? 'selected' : ''}>${esc(x.name)}${x.available ? '' : ' (unavailable)'}</option>`).join('')}</select></div>`; };
     return `
       <div class="card panel" style="margin-bottom:16px"><div class="row between wrap" style="gap:14px">
         <div class="week-nav"><button class="icon-btn" data-act="wk" data-d="-1" aria-label="Previous week">${icons.back}</button><div><div class="eyebrow">${S.week}${isCur ? ' · this week' : past ? ' · past' : ''}</div><h2 style="font-size:24px">${FP.weekLabel(S.week)}</h2></div><button class="icon-btn" data-act="wk" data-d="1" aria-label="Next week">${icons.chev}</button>${!isCur ? `<button class="btn btn-ghost btn-sm" data-act="wk" data-d="0">Today</button>` : ''}</div>
         <div class="row wrap">
           <span class="status-pill ${st === 'published' ? 'pub' : st === 'draft' ? 'draft' : 'none'}"><span class="dot"></span>${st === 'published' ? `Published ${m.publishedAt ? fmtDay(m.publishedAt) : ''}` : st === 'draft' ? 'Draft' : 'Not created'}</span>
           ${S.dirty ? '<span class="dirty">● Unsaved changes</span>' : ''}
-          <span class="small muted">${filled}/28 slots filled</span>
+          <span class="small muted">${filled}/${DAYS.length * SECTIONS.length} bowls filled</span>
         </div></div>
         <div class="row wrap" style="margin-top:14px">
           ${past ? '<span class="small muted">Past weeks are read-only.</span>' : `
@@ -139,26 +137,26 @@
           ${st === 'published' ? `<button class="btn btn-danger" data-act="unpublish">Unpublish</button>` : ''}
           <button class="btn btn-primary" data-act="publish" ${st === 'published' && !S.dirty ? 'disabled' : ''}>${st === 'published' ? 'Publish changes' : '🚀 Publish to customers'}</button>`}
         </div>
-        <div class="field" style="margin-top:14px"><label>Announcement shown on the customer menu (optional)</label><input class="input" id="menu-note" data-oninput="note" value="${esc(d.note || '')}" placeholder="e.g. Diwali week special — extra paneer & pumpkin bowls 🪔" ${past ? 'disabled' : ''}></div>
+        <div class="field" style="margin-top:14px"><label>Announcement shown on the customer menu (optional)</label><input class="input" id="menu-note" data-oninput="note" value="${esc(d.note || '')}" placeholder="e.g. Winter Special — warm, homemade bowls ❄️" ${past ? 'disabled' : ''}></div>
       </div>
-      <div class="tbl-wrap"><table class="planner"><thead><tr><th>Day</th>${cols.map((c) => `<th>${c[2]}</th>`).join('')}</tr></thead><tbody>
-        ${DAYS.map((day) => { const dt = FP.dateOf(S.week, day); const tdy = dt.toDateString() === new Date().toDateString(); return `<tr class="${tdy ? 'today' : ''}"><td><b>${DAY_NAMES[day]}</b><div class="small muted">${dt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</div>${tdy ? '<span class="badge b-mustard">Today</span>' : ''}</td>${cols.map(([s, k]) => `<td>${cell(day, s, k)}</td>`).join('')}</tr>`; }).join('')}
+      <div class="tbl-wrap"><table class="planner"><thead><tr><th>Day</th>${SECTIONS.map((s) => `<th>${s.emoji} ${s.label}</th>`).join('')}</tr></thead><tbody>
+        ${DAYS.map((day) => { const dt = FP.dateOf(S.week, day); const tdy = dt.toDateString() === new Date().toDateString(); return `<tr class="${tdy ? 'today' : ''}"><td><b>${DAY_NAMES[day]}</b><div class="small muted">${dt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</div>${tdy ? '<span class="badge b-mustard">Today</span>' : ''}</td>${SECTIONS.map((s) => `<td>${cell(day, s)}</td>`).join('')}</tr>`; }).join('')}
       </tbody></table></div>
-      <p class="small muted" style="margin-top:8px">Tip: non-veg bowls follow the 50/25/20/5 protein–carb–veg–fat split; veg bowls 30/30/30/10. Egg bowls appear under veg with an amber marker.</p>`;
+      <p class="small muted" style="margin-top:8px">Tip: non-veg bowls follow the 50/25/20/5 protein–carb–veg–fat split; veg bowls 30/30/30/10. Each column lists the recipes with that diet — change a recipe's diet in the Recipe library.</p>`;
   }
 
   function Recipes() {
     const q = S.rq.toLowerCase();
     const list = api.db.recipes.filter((r) => (S.rdiet === 'all' || (S.rdiet === 'treat' ? r.course !== 'meal' : r.diet === S.rdiet && r.course === 'meal')) && (!q || (r.name + r.ingredients).toLowerCase().includes(q)));
     const m = api.menu(FP.weekKey());
-    const usage = (id) => (m ? DAYS.reduce((a, d) => a + FP.SLOTS.filter((s) => m.days[d][s].nonveg === id || m.days[d][s].veg === id).length, 0) : 0);
+    const usage = (id) => (m ? DAYS.filter((d) => FP.onMenu(m, d, id)).length : 0);
     return `<div class="toolbar"><input class="input" placeholder="Search recipes or ingredients" data-oninput="rq" value="${esc(S.rq)}" id="rq">
       <div class="seg" style="width:auto">${[['all', 'All'], ['nonveg', 'Non-veg'], ['veg', 'Veg'], ['egg', 'Egg'], ['treat', 'Treats & add-ons']].map(([v, l]) => `<button data-act="rdiet" data-v="${v}" class="${S.rdiet === v ? 'on' : ''}">${l}</button>`).join('')}</div>
       <span class="grow"></span><button class="btn btn-primary" data-act="new-recipe">${icons.plus} New recipe</button></div>
       <div class="grid3">${list.map((r) => `<div class="card rcard ${r.available ? '' : 'off'}">${foodArt(r, 78)}<div class="grow" style="min-width:0">
         <div class="row" style="gap:6px">${vmark(r.diet)}<b class="ellipsis">${esc(r.name)}</b></div>
         <div class="tiny muted" style="margin:3px 0 6px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${esc(r.ingredients)}</div>
-        <div class="row wrap" style="gap:4px"><b>${money(r.price)}</b><span class="tiny muted">· ${r.kcal} kcal · ★ ${r.rating}</span></div>
+        <div class="row wrap" style="gap:4px"><b>${money(r.price)}${r.course === 'meal' ? ` / ${money(FP.portionPrice(r, '500 g'))}` : ''}</b><span class="tiny muted">· ${r.kcal ? `${r.kcal} kcal` : 'kcal not set'} · ★ ${r.ratings ? r.rating : 'New'}</span></div>
         <div class="row wrap" style="gap:4px;margin-top:6px">${r.species.map((s) => `<span class="badge b-line">${s === 'cat' ? '🐱' : '🐶'} ${s}</span>`).join('')}${r.course !== 'meal' ? `<span class="badge b-mustard">${r.course}</span>` : ''}${usage(r.id) ? `<span class="badge b-sage">${usage(r.id)}× this week</span>` : ''}</div>
         <div class="row" style="margin-top:10px"><button class="btn btn-ghost btn-sm" data-act="edit-recipe" data-id="${r.id}">${icons.edit} Edit</button><button class="btn btn-sm ${r.available ? 'btn-ghost' : 'btn-mustard'}" data-act="toggle-recipe" data-id="${r.id}">${r.available ? 'Mark sold out' : 'Make available'}</button></div>
       </div></div>`).join('') || '<div class="empty">No recipes match.</div>'}</div>`;
@@ -302,11 +300,11 @@
   function Plans() {
     const db = api.db;
     return `<div class="grid3">${db.plans.map((p) => `<div class="card panel"><div class="row between"><span class="badge b-mustard">${esc(p.badge)}</span><button class="switch ${p.active ? 'on' : ''}" data-act="plan-toggle" data-id="${p.id}" aria-label="Toggle plan"></button></div>
-      <h3 style="margin:10px 0 2px">${esc(p.name)}</h3><div class="small muted">${p.days} days · ${p.mealsPerDay} meals/day · ${esc(p.desc)}</div>
-      <div class="row" style="margin-top:12px"><div class="field grow"><label>Price (₹)</label><input class="input" type="number" value="${p.price}" data-onchange="plan" data-id="${p.id}" data-k="price"></div><div class="field grow"><label>MRP (₹)</label><input class="input" type="number" value="${p.mrp}" data-onchange="plan" data-id="${p.id}" data-k="mrp"></div></div>
+      <h3 style="margin:10px 0 2px">${esc(p.name)}</h3><div class="small muted">${p.days} days · ${p.mealsPerDay} meal${p.mealsPerDay > 1 ? 's' : ''}/day · ${esc(p.desc)}</div>
+      ${p.prices ? `<table class="table" style="margin-top:10px"><thead><tr><th>Price (₹)</th>${PORTIONS.map((x) => `<th>${x.id}</th>`).join('')}</tr></thead><tbody>${SECTIONS.map((s) => `<tr><td>${s.emoji} ${s.label}</td>${PORTIONS.map((x) => `<td><input class="input" type="number" min="1" value="${p.prices[s.id][x.id]}" data-onchange="plan-price" data-id="${p.id}" data-diet="${s.id}" data-size="${x.id}" aria-label="${esc(p.name)} ${s.label} ${x.id} price"></td>`).join('')}</tr>`).join('')}</tbody></table>` : `<div class="row" style="margin-top:12px"><div class="field grow"><label>Price (₹)</label><input class="input" type="number" value="${p.price}" data-onchange="plan" data-id="${p.id}" data-k="price"></div><div class="field grow"><label>MRP (₹)</label><input class="input" type="number" value="${p.mrp}" data-onchange="plan" data-id="${p.id}" data-k="mrp"></div></div>`}
       <div class="small muted" style="margin-top:8px">${db.subscriptions.filter((s) => s.planId === p.id && s.status === 'active').length} active subscribers</div></div>`).join('')}</div>
       <div class="card panel" style="margin-top:16px"><h3>Subscriptions</h3><div class="tbl-wrap"><table class="table"><thead><tr><th>ID</th><th>Customer</th><th>Pet</th><th>Plan</th><th>Diet</th><th>Slot</th><th>Started</th><th>Days left</th><th>Status</th></tr></thead><tbody>
-      ${db.subscriptions.slice().reverse().map((s) => { const c = api.customer(s.customerId); const p = c && c.pets.find((x) => x.id === s.petId); const pl = db.plans.find((x) => x.id === s.planId) || { name: '?', days: 0 }; const left = Math.max(0, Math.ceil((s.start + pl.days * 864e5 - Date.now()) / 864e5)); return `<tr><td><b>${s.id}</b></td><td>${esc(c ? c.name : '?')}</td><td>${p ? (p.species === 'cat' ? '🐱 ' : '🐶 ') + esc(p.name) : ''}</td><td>${esc(pl.name)}</td><td>${s.diet === 'veg' ? 'Veg' : 'Non-veg'}</td><td class="small">${esc(s.slot)}</td><td class="small">${fmtDay(s.start)}</td><td>${left}</td><td><span class="badge ${s.status === 'active' ? 'b-sage' : 'b-mustard'}">${s.status}</span></td></tr>`; }).join('')}
+      ${db.subscriptions.slice().reverse().map((s) => { const c = api.customer(s.customerId); const p = c && c.pets.find((x) => x.id === s.petId); const pl = db.plans.find((x) => x.id === s.planId) || { name: '?', days: 0 }; const left = Math.max(0, Math.ceil((s.start + pl.days * 864e5 - Date.now()) / 864e5)); return `<tr><td><b>${s.id}</b></td><td>${esc(c ? c.name : '?')}</td><td>${p ? (p.species === 'cat' ? '🐱 ' : '🐶 ') + esc(p.name) : ''}</td><td>${esc(pl.name)}</td><td>${FP.dietLabel(s.diet)}${s.portion ? ` · ${esc(s.portion)}` : ''}</td><td class="small">${esc(s.slot)}</td><td class="small">${fmtDay(s.start)}</td><td>${left}</td><td><span class="badge ${s.status === 'active' ? 'b-sage' : 'b-mustard'}">${s.status}</span></td></tr>`; }).join('')}
       </tbody></table></div></div>`;
   }
 
@@ -339,17 +337,18 @@
   // ---------------- modals ----------------
   const ART = [['🍗', '🍚', '🥕', '#F4EAD5', '#E9D3A8'], ['🐟', '🎃', '🥬', '#FCE8D4', '#F2C79B'], ['🍖', '🍠', '🫘', '#F3E0D2', '#E2BFA4'], ['🍲', '🫘', '🎃', '#FBF0D2', '#F0D98F'], ['🧀', '🍠', '🥬', '#F7EEDC', '#E8D3AC'], ['🍳', '🥣', '🍌', '#FFF3D6', '#F6DE9C'], ['🥛', '🌾', '🎃', '#EEF4EC', '#CFE0C9'], ['🐠', '🍠', '🌿', '#E6EEF2', '#C5D6DF'], ['🦴', '🥣', '🌿', '#F5EBDD', '#E5D0B0'], ['🧁', '🎃', '🐾', '#FCEBD6', '#F2C894']];
   function recipeModal(r) {
-    const isNew = !r; r = r || { id: '', name: '', ingredients: '', diet: 'nonveg', price: 179, kcal: 400, art: ART[0], species: ['dog', 'cat'], tags: [], available: true, course: 'meal' };
+    const isNew = !r; r = r || { id: '', name: '', ingredients: '', diet: 'nonveg', price: 230, price500: 330, kcal: 0, art: ART[0], species: ['dog', 'cat'], tags: [], available: true, course: 'meal' };
     let art = r.art;
     const el = sheet(`<form id="rf"><div class="row between"><h2 style="font-size:24px">${isNew ? 'New recipe' : 'Edit recipe'}</h2><button type="button" class="icon-btn" data-x="close" aria-label="Close">${icons.close}</button></div>
       <div class="row" style="gap:16px;margin:14px 0"><div id="artp">${foodArt(r, 84)}</div><div class="grow"><label class="small bold muted">Illustration</label><div class="swatches" style="margin-top:6px">${ART.map((a, i) => `<button type="button" class="swatch ${a[0] === art[0] && a[3] === art[3] ? 'on' : ''}" data-x="art" data-i="${i}" style="background:${a[3]};font-size:16px">${a[0]}</button>`).join('')}</div></div></div>
       <div class="form-grid">
         <div class="field full"><label>Name *</label><input class="input" name="name" value="${esc(r.name)}" required autofocus></div>
         <div class="field full"><label>Ingredients *</label><input class="input" name="ingredients" value="${esc(r.ingredients)}" required placeholder="Comma separated — shown to customers & used for allergen warnings"></div>
-        <div class="field"><label>Diet</label><select class="input" name="diet">${[['nonveg', 'Non-veg'], ['veg', 'Veg'], ['egg', 'Egg (veg + egg)']].map(([v, l]) => `<option value="${v}" ${r.diet === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+        <div class="field"><label>Diet</label><select class="input" name="diet">${[['nonveg', 'Non-veg'], ['veg', 'Veg'], ['egg', 'Egg meal']].map(([v, l]) => `<option value="${v}" ${r.diet === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
         <div class="field"><label>Type</label><select class="input" name="course">${[['meal', 'Meal (goes on weekly menu)'], ['treat', 'Treat (always available)'], ['addon', 'Add-on (always available)']].map(([v, l]) => `<option value="${v}" ${r.course === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
-        <div class="field"><label>Base price for 250 g (₹)</label><input class="input" type="number" name="price" value="${r.price}" min="1" required></div>
-        <div class="field"><label>Calories per 250 g</label><input class="input" type="number" name="kcal" value="${r.kcal}" min="0"></div>
+        <div class="field"><label>Price for 250 g, or per pack for treats (₹)</label><input class="input" type="number" name="price" value="${r.price}" min="1" required></div>
+        <div class="field"><label>Price for 500 g (₹, meals only)</label><input class="input" type="number" name="price500" value="${r.course === 'meal' ? FP.portionPrice(r, '500 g') : ''}" min="1"></div>
+        <div class="field"><label>Calories per 250 g (hidden from customers if empty)</label><input class="input" type="number" name="kcal" value="${r.kcal || ''}" min="0"></div>
         <div class="field"><label>Suitable for</label><div class="row"><label class="chip"><input type="checkbox" name="dog" ${r.species.includes('dog') ? 'checked' : ''}> 🐶 Dogs</label><label class="chip"><input type="checkbox" name="cat" ${r.species.includes('cat') ? 'checked' : ''}> 🐱 Cats</label></div></div>
         <div class="field"><label>Tag (optional)</label><input class="input" name="tag" value="${esc(r.tags[0] || '')}" placeholder="e.g. Bestseller, Puppy, Chef special"></div>
       </div>
@@ -362,7 +361,7 @@
     });
     el.querySelector('#rf').addEventListener('submit', async (e) => {
       e.preventDefault(); const f = new FormData(e.target); const tag = f.get('tag').trim();
-      const ok = await api.call('saveRecipe', { ...r, name: f.get('name'), ingredients: f.get('ingredients'), diet: f.get('diet'), course: f.get('course'), price: +f.get('price'), kcal: +f.get('kcal'), species: ['dog', 'cat'].filter((s) => f.get(s)), tags: tag ? [tag] : [], art });
+      const ok = await api.call('saveRecipe', { ...r, name: f.get('name'), ingredients: f.get('ingredients'), diet: f.get('diet'), course: f.get('course'), price: +f.get('price'), price500: f.get('course') === 'meal' ? +f.get('price500') || null : null, kcal: +f.get('kcal'), species: ['dog', 'cat'].filter((s) => f.get(s)), tags: tag ? [tag] : [], art });
       if (ok) { closeSheet(); toast(isNew ? 'Recipe added to the library' : 'Recipe saved'); }
     });
   }
@@ -430,7 +429,7 @@
 
   // ---------------- actions ----------------
   const markDirty = () => { S.dirty = true; };
-  const menuComplete = () => DAYS.every((d) => FP.SLOTS.every((s) => S.draft.days[d][s].nonveg && S.draft.days[d][s].veg));
+  const menuComplete = () => DAYS.every((d) => SECTION_IDS.every((s) => S.draft.days[d][s]));
   const A = {
     async kitchen() { const open = !api.db.settings.kitchenOpen; if (await api.call('updateSettings', { kitchenOpen: open })) toast(open ? 'Kitchen is open for orders' : 'Kitchen closed — same-day orders paused'); },
     async advance(el) { const r = await api.call('advance', el.dataset.id); if (r) toast(r.status === 'cooking' ? `#${el.dataset.id} accepted — cooking started` : `#${el.dataset.id} packed & ready for pickup`); },
@@ -440,16 +439,16 @@
     wk(el) { const d = +el.dataset.d; if (S.dirty && !confirm('Discard unsaved menu changes?')) return; S.draft = null; location.hash = `#/menu/${d === 0 ? FP.weekKey() : FP.addWeeks(S.week, d)}`; },
     'copy-prev'() { const prev = api.menu(FP.addWeeks(S.week, -1)); if (!prev) return toast('No menu for the previous week'); S.draft.days = JSON.parse(JSON.stringify(prev.days)); markDirty(); render(true); toast('Copied last week — tweak a few dishes so it feels fresh'); },
     shuffle() {
-      const meals = api.db.recipes.filter((r) => r.course === 'meal' && r.available); const nv = meals.filter((r) => r.diet === 'nonveg'); const v = meals.filter((r) => r.diet !== 'nonveg');
-      if (!nv.length || !v.length) return toast('Add veg and non-veg recipes first');
+      const by = Object.fromEntries(SECTION_IDS.map((s) => [s, api.db.recipes.filter((r) => r.course === 'meal' && r.available && r.diet === s)]));
+      if (SECTION_IDS.some((s) => !by[s].length)) return toast('Add non-veg, egg and veg recipes first');
       const seed = parseInt(S.week.split('W')[1], 10);
-      DAYS.forEach((d, i) => { S.draft.days[d].morning.nonveg = nv[(i * 2 + seed) % nv.length].id; S.draft.days[d].evening.nonveg = nv[(i * 2 + 1 + seed) % nv.length].id; S.draft.days[d].morning.veg = v[(i * 2 + seed) % v.length].id; S.draft.days[d].evening.veg = v[(i * 2 + 1 + seed) % v.length].id; });
+      DAYS.forEach((d, i) => SECTION_IDS.forEach((s) => { S.draft.days[d][s] = by[s][(i + seed) % by[s].length].id; }));
       markDirty(); render(true); toast('Filled with a rotation of available recipes');
     },
-    'clear-menu'() { if (!confirm('Clear all slots for this week?')) return; S.draft.days = FP.emptyMenu().days; markDirty(); render(true); },
+    'clear-menu'() { if (!confirm('Clear all bowls for this week?')) return; S.draft.days = FP.emptyMenu().days; markDirty(); render(true); },
     async 'save-menu'() { if (await api.call('saveMenu', S.week, S.draft)) { S.dirty = false; S.draft = null; render(true); toast('Menu saved'); } },
     async publish() {
-      if (!menuComplete() && !confirm('Some slots are empty. Customers will see fewer dishes on those days. Publish anyway?')) return;
+      if (!menuComplete() && !confirm('Some sections are empty. Customers will see fewer dishes on those days. Publish anyway?')) return;
       if (await api.call('saveMenu', S.week, S.draft, true)) { S.dirty = false; S.draft = null; render(true); toast(`🚀 Menu for ${FP.weekLabel(S.week)} is live in the customer app`); }
     },
     async unpublish() { if (confirm('Unpublish? Customers will no longer see or order from this week\'s menu.') && await api.call('unpublishMenu', S.week)) { S.draft = null; render(true); toast('Menu moved back to draft'); } },
@@ -491,8 +490,9 @@
   document.body.addEventListener('change', async (e) => {
     const t = e.target; const k = t.dataset.onchange; if (!k) return;
     if (k === 'assign' && await api.call('assignRider', t.dataset.id, t.value || null)) toast(t.value ? `Assigned to ${esc(api.rider(t.value).name)}` : 'Partner unassigned');
-    if (k === 'cell') { S.draft.days[t.dataset.day][t.dataset.slot][t.dataset.k] = t.value || null; markDirty(); render(true); }
+    if (k === 'cell') { S.draft.days[t.dataset.day][t.dataset.section] = t.value || null; markDirty(); render(true); }
     if (k === 'setting' && await api.call('updateSettings', { [t.dataset.k]: t.type === 'number' ? +t.value : t.value })) toast('Setting saved');
+    if (k === 'plan-price' && await api.call('updatePlan', t.dataset.id, { prices: { [t.dataset.diet]: { [t.dataset.size]: +t.value } } })) toast('Plan updated');
     if (k === 'plan' && await api.call('updatePlan', t.dataset.id, { [t.dataset.k]: +t.value })) toast('Plan updated');
     if (k === 'vet-req' && await api.call('setVetRequestStatus', t.dataset.id, t.value)) toast('Request updated');
     if (k === 'staff-role') { if (await api.call('updateStaff', t.dataset.id, { role: t.value })) toast('Role updated'); else render(true); }

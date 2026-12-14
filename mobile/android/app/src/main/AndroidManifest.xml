@@ -2,7 +2,7 @@
     <!-- Same permissions as the existing FoodPeto APKs (tools/build-apk.js). -->
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+    <!-- No REQUEST_INSTALL_PACKAGES: updates go through Google Play (MainActivity.openPlayStore). -->
     <uses-permission android:name="android.permission.VIBRATE"/>
     <!-- usesCleartextTraffic: the existing server runs on plain http on the LAN (as the old APKs). Remove once it is on https. -->
     <application

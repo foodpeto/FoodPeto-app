@@ -72,7 +72,7 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
   }
 }
 
-/// Shows the APK update dialog when [UpdateService] has an offer (web/shared/update.js appModal()).
+/// Shows the update dialog (opens the Google Play listing) when [UpdateService] has an offer (web/shared/update.js appModal()).
 class UpdateGate extends StatefulWidget {
   const UpdateGate({super.key, required this.service, required this.navigatorKey, required this.child});
   final UpdateService service;
@@ -136,14 +136,12 @@ class _UpdateGateState extends State<UpdateGate> {
                 if (!o.forced && c.mounted) Navigator.pop(c);
               },
               style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-              child: Text('Update now${o.release.sizeMB != null ? ' · ${o.release.sizeMB} MB' : ''}'),
+              child: const Text('Update on Google Play'),
             ),
             if (!o.forced) ...[
               const SizedBox(height: 8),
               OutlinedButton(onPressed: () => Navigator.pop(c), child: const Text('Later')),
             ],
-            const SizedBox(height: 10),
-            const Text('If Android asks, allow FoodPeto to install apps — this is only used for FoodPeto updates.', textAlign: TextAlign.center, style: FP.tiny),
           ]),
         ),
       ),

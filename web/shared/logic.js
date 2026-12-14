@@ -6,16 +6,22 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
   const DAY_NAMES = { mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday', thu: 'Thursday', fri: 'Friday', sat: 'Saturday', sun: 'Sunday' };
-  const SLOTS = ['morning', 'evening'];
+  /** The weekly menu has one bowl per section per day: menu.days[day][section.id] = recipe id. Section ids match recipe.diet. */
+  const SECTIONS = [
+    { id: 'nonveg', label: 'Non-veg', emoji: '🍗', sub: 'Chicken, mutton & fish' },
+    { id: 'egg', label: 'Egg meal', emoji: '🥚', sub: 'Eggs are always fully cooked' },
+    { id: 'veg', label: 'Veg', emoji: '🥦', sub: 'Paneer, dal & wholesome grains' },
+  ];
+  const SECTION_IDS = SECTIONS.map((s) => s.id);
+  const dietLabel = (diet) => (SECTIONS.find((s) => s.id === diet) || SECTIONS[0]).label;
   const DELIVERY_SLOTS = ['Morning · 8–10 AM', 'Lunch · 12–2 PM', 'Evening · 6–8 PM'];
   const AREAS = [
     { name: 'Malviya Nagar', km: 2.1 }, { name: 'C-Scheme', km: 4.6 }, { name: 'Vaishali Nagar', km: 7.8 },
     { name: 'Mansarovar', km: 6.2 }, { name: 'Raja Park', km: 3.4 }, { name: 'Jagatpura', km: 5.5 }, { name: 'Bani Park', km: 6.9 },
   ];
   const PORTIONS = [
-    { id: 'Small', label: 'Small · 250 g', hint: 'Cats & pets under 10 kg', mult: 1 },
-    { id: 'Regular', label: 'Regular · 400 g', hint: 'Pets 10–25 kg', mult: 1.4 },
-    { id: 'Large', label: 'Large · 600 g', hint: 'Pets over 25 kg', mult: 1.9 },
+    { id: '250 g', label: '250 g bowl', hint: 'Cats & pets under 10 kg' },
+    { id: '500 g', label: '500 g bowl', hint: 'Pets 10 kg and above' },
   ];
   const CUSTOMIZATIONS = ['Mashed / smooth texture', 'Chunky pieces', 'Boneless only', 'Extra protein', 'Less carbs', 'Grain-free', 'Less ghee / oil', 'Serve lukewarm'];
   const ALLERGENS = ['Chicken', 'Fish', 'Dairy', 'Egg', 'Wheat', 'Mutton', 'Rice', 'Peas'];
@@ -54,10 +60,16 @@
     const base = String(name || 'PAW').replace(/[^a-z]/gi, '').toUpperCase().slice(0, 5) || 'PAW';
     return base + Math.random().toString(36).slice(2, 5).toUpperCase().replace(/[^A-Z0-9]/g, 'X');
   }
-  function emptyMenu() { const days = {}; DAYS.forEach((d) => { days[d] = { morning: { nonveg: null, veg: null }, evening: { nonveg: null, veg: null } }; }); return { status: 'draft', publishedAt: null, days, note: '' }; }
+  function emptyMenu() { const days = {}; DAYS.forEach((d) => { days[d] = { nonveg: null, egg: null, veg: null }; }); return { status: 'draft', publishedAt: null, days, note: '' }; }
+
+  const onMenu = (menu, day, recipeId) => !!menu && !!menu.days[day] && SECTION_IDS.some((s) => menu.days[day][s] === recipeId);
 
   // ---------- pricing ----------
-  function portionPrice(base, portion) { const p = PORTIONS.find((x) => x.id === portion); return Math.round(base * (p ? p.mult : 1)); }
+  /** price = 250 g bowl (or one pack), price500 = 500 g bowl. Dishes without a 500 g price yet fall back to 1.45×. */
+  function portionPrice(recipe, portion) { return portion === '500 g' ? recipe.price500 || Math.round(recipe.price * 1.45) : recipe.price; }
+  /** Plans are priced by section and bowl size (plan.prices[diet][portion]); older plans have one flat price. */
+  function planPrice(plan, diet, portion) { return plan.prices ? plan.prices[diet][portion] : plan.price; }
+  const planFrom = (plan) => (plan.prices ? Math.min(...SECTION_IDS.flatMap((d) => PORTIONS.map((p) => plan.prices[d][p.id]))) : plan.price);
   const isMeal = (state, i) => (i.course ? i.course === 'meal' : ((state.recipes || []).find((r) => r.id === i.recipeId) || {}).course === 'meal');
   /** Bill for a cart. opts.freeMeal → one meal bowl free (the priciest one, up to settings.freeMealCap). */
   function quote(state, items, couponCode, opts = {}) {
@@ -82,6 +94,6 @@
   }
   function status(o) { return STATUS[o.status] || STATUS.placed; }
 
-  return { DAYS, DAY_NAMES, SLOTS, DELIVERY_SLOTS, AREAS, PORTIONS, CUSTOMIZATIONS, ALLERGENS, STATUS, FLOW,
-    startOfDay, weekKey, isWeekKey, weekStart, addWeeks, dateOf, todayDay, weekLabel, uid, referralCode, emptyMenu, portionPrice, quote, status };
+  return { DAYS, DAY_NAMES, SECTIONS, SECTION_IDS, dietLabel, DELIVERY_SLOTS, AREAS, PORTIONS, CUSTOMIZATIONS, ALLERGENS, STATUS, FLOW,
+    startOfDay, weekKey, isWeekKey, weekStart, addWeeks, dateOf, todayDay, weekLabel, uid, referralCode, emptyMenu, onMenu, portionPrice, planPrice, planFrom, quote, status };
 });

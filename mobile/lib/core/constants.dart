@@ -1,4 +1,4 @@
-// Constants mirrored 1:1 from web/shared/logic.js (DAYS, SLOTS, AREAS, PORTIONS, STATUS …).
+// Constants mirrored 1:1 from web/shared/logic.js (DAYS, SECTIONS, AREAS, PORTIONS, STATUS …).
 // The server keeps its own copy (it requires logic.js); these are used for display and form options.
 
 const kDays = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
@@ -6,7 +6,22 @@ const kDayNames = {
   'mon': 'Monday', 'tue': 'Tuesday', 'wed': 'Wednesday', 'thu': 'Thursday',
   'fri': 'Friday', 'sat': 'Saturday', 'sun': 'Sunday',
 };
-const kSlots = ['morning', 'evening'];
+
+/// A section of the weekly menu. One bowl per section per day; ids match Recipe.diet.
+class MenuSection {
+  const MenuSection(this.id, this.label, this.emoji, this.sub);
+  final String id, label, emoji, sub;
+}
+
+const kSections = [
+  MenuSection('nonveg', 'Non-veg', '🍗', 'Chicken, mutton & fish'),
+  MenuSection('egg', 'Egg meal', '🥚', 'Eggs are always fully cooked'),
+  MenuSection('veg', 'Veg', '🥦', 'Paneer, dal & wholesome grains'),
+];
+
+/// Label of a section / order-line slot ('nonveg' → 'Non-veg'); older orders keep their own text.
+String sectionLabel(String id) => kSections.where((s) => s.id == id).firstOrNull?.label ?? id;
+
 const kDeliverySlots = ['Morning · 8–10 AM', 'Lunch · 12–2 PM', 'Evening · 6–8 PM'];
 
 class Area {
@@ -21,15 +36,13 @@ const kAreas = [
 ];
 
 class Portion {
-  const Portion(this.id, this.label, this.hint, this.mult);
+  const Portion(this.id, this.label, this.hint);
   final String id, label, hint;
-  final double mult;
 }
 
 const kPortions = [
-  Portion('Small', 'Small · 250 g', 'Cats & pets under 10 kg', 1),
-  Portion('Regular', 'Regular · 400 g', 'Pets 10–25 kg', 1.4),
-  Portion('Large', 'Large · 600 g', 'Pets over 25 kg', 1.9),
+  Portion('250 g', '250 g bowl', 'Cats & pets under 10 kg'),
+  Portion('500 g', '500 g bowl', 'Pets 10 kg and above'),
 ];
 
 const kCustomizations = ['Mashed / smooth texture', 'Chunky pieces', 'Boneless only', 'Extra protein', 'Less carbs', 'Grain-free', 'Less ghee / oil', 'Serve lukewarm'];

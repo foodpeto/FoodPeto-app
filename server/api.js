@@ -3,6 +3,7 @@ const crypto = require('crypto');
 const { openStore, loadState, makeSaver } = require('./db');
 const { ACTIONS, signupCustomer, applyRider } = require('./actions');
 const { seed, ensureDemoAccounts, ensureVets } = require('./seed');
+const { applyWinterMenu } = require('./winter-menu');
 const P = require('./passwords');
 
 const SESSION_TTL = 30 * 864e5;
@@ -16,6 +17,7 @@ function createApi({ dataDir, emailMode = 'dev', ownerEmail, ownerPassword }) {
   let state = loadState(store) || seed();
   ensureDemoAccounts(state);
   ensureVets(state);
+  applyWinterMenu(state);
 
   // ---------- first owner account ----------
   const notices = [];
@@ -214,7 +216,9 @@ function createApi({ dataDir, emailMode = 'dev', ownerEmail, ownerPassword }) {
       const friends = state.customers.filter((x) => x.referredBy === c.id);
       const r = c.rewards || { earned: 0, used: 0 }; const per = state.settings.referralsPerReward || 5;
       const qualified = friends.filter((x) => x.referralQualified).length;
-      return { ...base, customers: [c], orders, subscriptions: state.subscriptions.filter((s) => s.customerId === c.id),
+      const subscriptions = state.subscriptions.filter((s) => s.customerId === c.id);
+      // hidden plans are still sent to people subscribed to them (the apps only offer active ones)
+      return { ...base, plans: state.plans.filter((p) => p.active || subscriptions.some((s) => s.planId === p.id)), customers: [c], orders, subscriptions,
         vets: state.vets.filter((v) => v.status === 'active' && v.visible).map(({ id, name, clinic, phone, area, address, specialties, modes, consultFee, discountPct, hours }) => ({ id, name, clinic, phone, area, address, specialties, modes, consultFee, discountPct, hours })),
         vetRequests: state.vetRequests.filter((r) => r.customerId === c.id),
         riders: state.riders.filter((x) => riderIds.has(x.id)).map(({ id, name, rating, vehicle, phone }) => ({ id, name, rating, vehicle, phone })),

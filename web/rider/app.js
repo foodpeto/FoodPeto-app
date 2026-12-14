@@ -89,6 +89,7 @@
   function deleteAccountSheet() {
     const el = sheet(`<h3 style="font-size:20px;margin-bottom:4px;color:var(--danger)">Delete account</h3>
       <p class="small muted" style="margin-bottom:12px">This permanently deletes your partner account and personal details, and logs you out everywhere. This can't be undone. Finish any delivery in progress first.</p>
+      <a class="link small" href="/delete-account/" target="_blank" rel="noopener" style="display:inline-block;margin-bottom:12px">Account deletion terms</a>
       <form id="delacc" class="col" style="gap:12px"><div class="field"><label>Email</label><input class="input" type="email" name="email" autocomplete="username" required></div>
       <div class="field"><label>Password</label><input class="input" type="password" name="password" autocomplete="current-password" required></div>
       <button class="btn btn-danger btn-block btn-lg">Delete my account</button></form>`);
@@ -128,7 +129,7 @@
       const ready = o.status === 'ready'; const ck = S.checked[o.id] || {}; const all = o.items.every((_, i) => ck[i]);
       return bar + `<div class="card task">${header(ready ? 'Pick up the order' : 'Food is being cooked', ready ? 'Check every item before leaving' : 'The kitchen is finishing your order — hang tight')}
         ${!ready ? `<div class="cash" style="background:var(--sage);color:var(--pine);margin-top:12px">🧑‍🍳 ${FP.STATUS[o.status].label} · usually ready in 10–15 min</div>` : ''}
-        <div style="margin-top:12px">${o.items.map((i, k) => `<button class="check-item ${ck[k] ? 'on' : ''}" data-act="check" data-id="${o.id}" data-k="${k}" ${ready ? '' : 'disabled'}><span class="cbox">${ck[k] ? '✓' : ''}</span>${vmark(i.diet)}<div class="grow"><b>${esc(i.name)}</b><div class="tiny muted">${esc(i.portion)} · ${i.slot}</div></div><b>× ${i.qty}</b></button>`).join('')}</div>
+        <div style="margin-top:12px">${o.items.map((i, k) => `<button class="check-item ${ck[k] ? 'on' : ''}" data-act="check" data-id="${o.id}" data-k="${k}" ${ready ? '' : 'disabled'}><span class="cbox">${ck[k] ? '✓' : ''}</span>${vmark(i.diet)}<div class="grow"><b>${esc(i.name)}</b><div class="tiny muted">${esc(i.portion)} · ${FP.SECTION_IDS.includes(i.slot) ? FP.dietLabel(i.slot) : esc(i.slot)}</div></div><b>× ${i.qty}</b></button>`).join('')}</div>
         ${insNotes(o, false)}
         <button class="btn btn-primary btn-block btn-lg" style="margin-top:14px" data-act="pickup" data-id="${o.id}" ${ready && all ? '' : 'disabled'}>${ready ? (all ? 'Confirm pickup' : 'Tick all items to continue') : 'Waiting for kitchen…'}</button></div>`;
     }

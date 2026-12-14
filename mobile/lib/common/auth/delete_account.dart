@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/config.dart';
 import '../../core/theme.dart';
 import '../../routing/app_scope.dart';
 import '../../services/api_client.dart';
@@ -39,11 +41,27 @@ Future<void> showDeleteAccountSheet(BuildContext context, {required String warni
       }
     }
 
+    Future<void> openTerms() async {
+      var opened = false;
+      try {
+        opened = await launchUrl(Uri.parse(AppConfig.accountDeletionUrl), mode: LaunchMode.externalApplication);
+      } catch (_) {}
+      if (!opened && ctx.mounted) toast(ctx, "Couldn't open the account deletion terms");
+    }
+
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Text('Delete account', style: FP.display(20).copyWith(color: FP.danger)),
       const SizedBox(height: 4),
       Text(warning, style: FP.small),
-      const SizedBox(height: 14),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton(
+          onPressed: openTerms,
+          style: TextButton.styleFrom(padding: EdgeInsets.zero),
+          child: const Text('Account deletion terms', style: TextStyle(decoration: TextDecoration.underline)),
+        ),
+      ),
+      const SizedBox(height: 6),
       Padding(
         padding: const EdgeInsets.only(bottom: 12),
         child: TextField(

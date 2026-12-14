@@ -10,20 +10,13 @@ import '../../models/snapshot.dart';
 import '../../routing/app_scope.dart';
 import '../admin_logic.dart';
 
-/// Weekly menu publisher (Menu()): pick a week, fill 4 dishes per day (morning / evening × non-veg / veg),
-/// save as draft, publish to the customer app or unpublish. The web planner is a 7×4 table; here each day is a card.
+/// Weekly menu publisher (Menu()): pick a week, fill 3 bowls per day (non-veg / egg meal / veg),
+/// save as draft, publish to the customer app or unpublish. The web planner is a 7×3 table; here each day is a card.
 class AdminMenuScreen extends StatefulWidget {
   const AdminMenuScreen({super.key});
   @override
   State<AdminMenuScreen> createState() => _AdminMenuScreenState();
 }
-
-const _cols = [
-  ('morning', 'nonveg', '☀️ Morning · Non-veg'),
-  ('morning', 'veg', '☀️ Morning · Veg'),
-  ('evening', 'nonveg', '🌙 Evening · Non-veg'),
-  ('evening', 'veg', '🌙 Evening · Veg'),
-];
 
 class _AdminMenuScreenState extends State<AdminMenuScreen> {
   String _week = weekKey();
@@ -91,7 +84,7 @@ class _AdminMenuScreenState extends State<AdminMenuScreen> {
 
   Future<void> _publish() async {
     if (!draftComplete(_draft) &&
-        !await confirmDialog(context, 'Some slots are empty. Customers will see fewer dishes on those days. Publish anyway?', yes: 'Publish')) {
+        !await confirmDialog(context, 'Some sections are empty. Customers will see fewer dishes on those days. Publish anyway?', yes: 'Publish')) {
       return;
     }
     if (!mounted) return;
@@ -114,23 +107,23 @@ class _AdminMenuScreenState extends State<AdminMenuScreen> {
 
   void _shuffle(Snapshot db) {
     final d = rotationDraft(db.recipes, _week);
-    if (d == null) return toast(context, 'Add veg and non-veg recipes first');
+    if (d == null) return toast(context, 'Add non-veg, egg and veg recipes first');
     _edit(() => _draft = d);
     toast(context, 'Filled with a rotation of available recipes');
   }
 
   Future<void> _clear() async {
-    if (!await confirmDialog(context, 'Clear all slots for this week?', yes: 'Clear')) return;
+    if (!await confirmDialog(context, 'Clear all bowls for this week?', yes: 'Clear')) return;
     _edit(() => _draft = emptyDraft());
   }
 
-  Future<void> _pickDish(Snapshot db, String day, String slot, String col, String label) async {
-    final recipes = db.recipes.where((r) => r.course == 'meal' && fitsSlot(r, col)).toList();
-    final current = _draft[day]![slot]![col];
-    // '' = clear the slot
+  Future<void> _pickDish(Snapshot db, String day, MenuSection s) async {
+    final recipes = db.recipes.where((r) => r.course == 'meal' && r.diet == s.id).toList();
+    final current = _draft[day]![s.id];
+    // '' = clear the section
     final picked = await showFpSheet<String>(context, (c, _) {
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text('${kDayNames[day]} · $label', style: FP.display(20)),
+        Text('${kDayNames[day]} · ${s.emoji} ${s.label}', style: FP.display(20)),
         const SizedBox(height: 8),
         ListTile(
           contentPadding: EdgeInsets.zero,
@@ -144,17 +137,17 @@ class _AdminMenuScreenState extends State<AdminMenuScreen> {
             contentPadding: EdgeInsets.zero,
             leading: FoodArt(r, size: 40),
             title: Row(children: [VMark(r.diet), const SizedBox(width: 6), Expanded(child: Text(r.name, style: const TextStyle(fontWeight: FontWeight.w800)))]),
-            subtitle: Text('${money(r.price)} · ${r.kcal} kcal${r.available ? '' : ' · unavailable'}'),
+            subtitle: Text('${money(r.price)} / ${money(portionPrice(r, '500 g'))}${r.kcal > 0 ? ' · ${r.kcal} kcal' : ''}${r.available ? '' : ' · unavailable'}'),
             trailing: r.id == current ? const Icon(Icons.check_circle, color: FP.pine) : null,
             onTap: () => Navigator.pop(c, r.id),
           ),
-        if (recipes.isEmpty) const Padding(padding: EdgeInsets.all(12), child: Text('No recipes for this slot yet.', style: FP.small)),
+        if (recipes.isEmpty) const Padding(padding: EdgeInsets.all(12), child: Text('No recipes for this section yet.', style: FP.small)),
       ]);
     });
     if (picked == null || !mounted) return;
     final v = picked.isEmpty ? null : picked;
     if (v == current) return;
-    _edit(() => _draft[day]![slot]![col] = v);
+    _edit(() => _draft[day]![s.id] = v);
   }
 
   @override
@@ -189,7 +182,7 @@ class _AdminMenuScreenState extends State<AdminMenuScreen> {
             Wrap(spacing: 10, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
               _StatusPill(status: st, publishedAt: m?.publishedAt),
               if (_dirty) const Text('● Unsaved changes', style: TextStyle(color: FP.mustardDeep, fontWeight: FontWeight.w800, fontSize: 13)),
-              Text('${filledSlots(_draft)}/28 slots filled', style: FP.small),
+              Text('${filledSlots(_draft)}/$kMenuSize bowls filled', style: FP.small),
             ]),
             const SizedBox(height: 14),
             if (past)
@@ -207,7 +200,7 @@ class _AdminMenuScreenState extends State<AdminMenuScreen> {
                 onChanged: (_) => setState(() => _dirty = true),
                 decoration: const InputDecoration(
                   labelText: 'Announcement on the customer menu (optional)',
-                  hintText: 'e.g. Diwali week special — extra paneer & pumpkin bowls 🪔',
+                  hintText: 'e.g. Winter Special — warm, homemade bowls ❄️',
                   counterText: '',
                 ),
               ),
@@ -243,11 +236,11 @@ class _AdminMenuScreenState extends State<AdminMenuScreen> {
             draft: _draft[day]!,
             recipe: db.recipe,
             readOnly: past || _busy,
-            onPick: (slot, col, label) => _pickDish(db, day, slot, col, label),
+            onPick: (s) => _pickDish(db, day, s),
           ),
           const SizedBox(height: 10),
         ],
-        const Text('Tip: non-veg bowls follow the 50/25/20/5 protein–carb–veg–fat split; veg bowls 30/30/30/10. Egg bowls appear under veg with an amber marker.',
+        const Text('Tip: non-veg bowls follow the 50/25/20/5 protein–carb–veg–fat split; veg bowls 30/30/30/10. Each section lists the recipes with that diet.',
             style: FP.tiny),
       ]),
     );
@@ -259,9 +252,9 @@ class _DayCard extends StatelessWidget {
   final String day;
   final DateTime date;
   final bool today, readOnly;
-  final Map<String, Map<String, String?>> draft;
+  final Map<String, String?> draft;
   final Recipe? Function(String id) recipe;
-  final void Function(String slot, String col, String label) onPick;
+  final void Function(MenuSection section) onPick;
 
   @override
   Widget build(BuildContext context) => FpCard(
@@ -276,13 +269,13 @@ class _DayCard extends StatelessWidget {
             if (today) const FpBadge('Today', tone: Tone.mustard),
           ]),
           const SizedBox(height: 6),
-          for (final (slot, col, label) in _cols)
+          for (final s in kSections)
             Builder(builder: (_) {
-              final id = draft[slot]![col];
+              final id = draft[s.id];
               final r = id == null ? null : recipe(id);
               return InkWell(
                 borderRadius: BorderRadius.circular(12),
-                onTap: readOnly ? null : () => onPick(slot, col, label),
+                onTap: readOnly ? null : () => onPick(s),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 6),
                   child: Row(children: [
@@ -290,7 +283,7 @@ class _DayCard extends StatelessWidget {
                     const SizedBox(width: 10),
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(label, style: FP.tiny.copyWith(fontWeight: FontWeight.w800)),
+                        Text('${s.emoji} ${s.label}', style: FP.tiny.copyWith(fontWeight: FontWeight.w800)),
                         Text(
                           r == null ? '— Choose dish —' : '${r.name}${r.available ? '' : ' (unavailable)'}',
                           maxLines: 1,

@@ -31,9 +31,9 @@ class CustomerRepository {
 
   Future<void> cancelOrder(String id) => _app.call('cancelOrder', [id]);
   Future<void> rateOrder(String id, int stars, String text) => _app.call('rateOrder', [id, stars, text]);
-  Future<void> subscribePlan({required String planId, required String petId, required String diet, required String slot}) =>
+  Future<void> subscribePlan({required String planId, required String petId, required String diet, required String portion, required String slot}) =>
       _app.call('subscribePlan', [
-        {'planId': planId, 'petId': petId, 'diet': diet, 'slot': slot}
+        {'planId': planId, 'petId': petId, 'diet': diet, 'portion': portion, 'slot': slot}
       ]);
   Future<void> setSubStatus(String id, String status) => _app.call('setSubStatus', [id, status]);
   Future<void> requestVet({required String vetId, required String petId, required String mode, required String message, required String preferred}) =>

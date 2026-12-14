@@ -51,7 +51,8 @@
   {
    "id": "r1",
    "course": "meal",
-   "price": 179
+   "price": 179,
+   "price500": 259
   },
   {
    "id": "r2",
@@ -543,7 +544,7 @@
     {
      "recipeId": "r1",
      "course": "meal",
-     "price": 251,
+     "price": 259,
      "qty": 2
     },
     {
@@ -556,13 +557,13 @@
    "coupon": null,
    "freeMeal": false,
    "out": {
-    "subtotal": 601,
+    "subtotal": 617,
     "delivery": 0,
     "packing": 10,
-    "taxes": 30,
+    "taxes": 31,
     "discount": 0,
     "freeMeal": 0,
-    "total": 641,
+    "total": 658,
     "coupon": null,
     "couponError": null
    }
@@ -572,7 +573,7 @@
     {
      "recipeId": "r1",
      "course": "meal",
-     "price": 251,
+     "price": 259,
      "qty": 2
     },
     {
@@ -585,13 +586,13 @@
    "coupon": null,
    "freeMeal": true,
    "out": {
-    "subtotal": 601,
+    "subtotal": 617,
     "delivery": 0,
     "packing": 10,
     "taxes": 18,
     "discount": 0,
-    "freeMeal": 251,
-    "total": 378,
+    "freeMeal": 259,
+    "total": 386,
     "coupon": null,
     "couponError": null
    }
@@ -601,7 +602,7 @@
     {
      "recipeId": "r1",
      "course": "meal",
-     "price": 251,
+     "price": 259,
      "qty": 2
     },
     {
@@ -614,13 +615,13 @@
    "coupon": "WELCOME50",
    "freeMeal": false,
    "out": {
-    "subtotal": 601,
+    "subtotal": 617,
     "delivery": 0,
     "packing": 10,
-    "taxes": 25,
+    "taxes": 26,
     "discount": 100,
     "freeMeal": 0,
-    "total": 536,
+    "total": 553,
     "coupon": "WELCOME50",
     "couponError": null
    }
@@ -630,7 +631,7 @@
     {
      "recipeId": "r1",
      "course": "meal",
-     "price": 251,
+     "price": 259,
      "qty": 2
     },
     {
@@ -643,13 +644,13 @@
    "coupon": "WELCOME50",
    "freeMeal": true,
    "out": {
-    "subtotal": 601,
+    "subtotal": 617,
     "delivery": 0,
     "packing": 10,
     "taxes": 13,
     "discount": 100,
-    "freeMeal": 251,
-    "total": 273,
+    "freeMeal": 259,
+    "total": 281,
     "coupon": "WELCOME50",
     "couponError": null
    }
@@ -659,7 +660,7 @@
     {
      "recipeId": "r1",
      "course": "meal",
-     "price": 251,
+     "price": 259,
      "qty": 2
     },
     {
@@ -672,13 +673,13 @@
    "coupon": "freshpaw",
    "freeMeal": false,
    "out": {
-    "subtotal": 601,
+    "subtotal": 617,
     "delivery": 0,
     "packing": 10,
-    "taxes": 26,
+    "taxes": 27,
     "discount": 75,
     "freeMeal": 0,
-    "total": 562,
+    "total": 579,
     "coupon": "FRESHPAW",
     "couponError": null
    }
@@ -688,7 +689,7 @@
     {
      "recipeId": "r1",
      "course": "meal",
-     "price": 251,
+     "price": 259,
      "qty": 2
     },
     {
@@ -701,13 +702,13 @@
    "coupon": "freshpaw",
    "freeMeal": true,
    "out": {
-    "subtotal": 601,
+    "subtotal": 617,
     "delivery": 0,
     "packing": 10,
     "taxes": 14,
     "discount": 75,
-    "freeMeal": 251,
-    "total": 299,
+    "freeMeal": 259,
+    "total": 307,
     "coupon": "FRESHPAW",
     "couponError": null
    }
@@ -717,7 +718,7 @@
     {
      "recipeId": "r1",
      "course": "meal",
-     "price": 251,
+     "price": 259,
      "qty": 2
     },
     {
@@ -730,13 +731,13 @@
    "coupon": "FREEDEL",
    "freeMeal": false,
    "out": {
-    "subtotal": 601,
+    "subtotal": 617,
     "delivery": 0,
     "packing": 10,
-    "taxes": 30,
+    "taxes": 31,
     "discount": 0,
     "freeMeal": 0,
-    "total": 641,
+    "total": 658,
     "coupon": "FREEDEL",
     "couponError": null
    }
@@ -746,7 +747,7 @@
     {
      "recipeId": "r1",
      "course": "meal",
-     "price": 251,
+     "price": 259,
      "qty": 2
     },
     {
@@ -759,13 +760,13 @@
    "coupon": "FREEDEL",
    "freeMeal": true,
    "out": {
-    "subtotal": 601,
+    "subtotal": 617,
     "delivery": 0,
     "packing": 10,
     "taxes": 18,
     "discount": 0,
-    "freeMeal": 251,
-    "total": 378,
+    "freeMeal": 259,
+    "total": 386,
     "coupon": "FREEDEL",
     "couponError": null
    }
@@ -775,7 +776,7 @@
     {
      "recipeId": "r1",
      "course": "meal",
-     "price": 251,
+     "price": 259,
      "qty": 2
     },
     {
@@ -788,13 +789,13 @@
    "coupon": "OLD",
    "freeMeal": false,
    "out": {
-    "subtotal": 601,
+    "subtotal": 617,
     "delivery": 0,
     "packing": 10,
-    "taxes": 30,
+    "taxes": 31,
     "discount": 0,
     "freeMeal": 0,
-    "total": 641,
+    "total": 658,
     "coupon": null,
     "couponError": "Invalid or expired code"
    }
@@ -804,7 +805,7 @@
     {
      "recipeId": "r1",
      "course": "meal",
-     "price": 251,
+     "price": 259,
      "qty": 2
     },
     {
@@ -817,13 +818,13 @@
    "coupon": "OLD",
    "freeMeal": true,
    "out": {
-    "subtotal": 601,
+    "subtotal": 617,
     "delivery": 0,
     "packing": 10,
     "taxes": 18,
     "discount": 0,
-    "freeMeal": 251,
-    "total": 378,
+    "freeMeal": 259,
+    "total": 386,
     "coupon": null,
     "couponError": "Invalid or expired code"
    }
@@ -833,7 +834,7 @@
     {
      "recipeId": "r1",
      "course": "meal",
-     "price": 251,
+     "price": 259,
      "qty": 2
     },
     {
@@ -846,13 +847,13 @@
    "coupon": "NOPE",
    "freeMeal": false,
    "out": {
-    "subtotal": 601,
+    "subtotal": 617,
     "delivery": 0,
     "packing": 10,
-    "taxes": 30,
+    "taxes": 31,
     "discount": 0,
     "freeMeal": 0,
-    "total": 641,
+    "total": 658,
     "coupon": null,
     "couponError": "Invalid or expired code"
    }
@@ -862,7 +863,7 @@
     {
      "recipeId": "r1",
      "course": "meal",
-     "price": 251,
+     "price": 259,
      "qty": 2
     },
     {
@@ -875,13 +876,13 @@
    "coupon": "NOPE",
    "freeMeal": true,
    "out": {
-    "subtotal": 601,
+    "subtotal": 617,
     "delivery": 0,
     "packing": 10,
     "taxes": 18,
     "discount": 0,
-    "freeMeal": 251,
-    "total": 378,
+    "freeMeal": 259,
+    "total": 386,
     "coupon": null,
     "couponError": "Invalid or expired code"
    }
@@ -891,7 +892,7 @@
     {
      "recipeId": "r2",
      "course": "meal",
-     "price": 473,
+     "price": 361,
      "qty": 1
     },
     {
@@ -910,84 +911,14 @@
    "coupon": null,
    "freeMeal": false,
    "out": {
-    "subtotal": 1108,
-    "delivery": 0,
-    "packing": 10,
-    "taxes": 55,
-    "discount": 0,
-    "freeMeal": 0,
-    "total": 1173,
-    "coupon": null,
-    "couponError": null
-   }
-  },
-  {
-   "items": [
-    {
-     "recipeId": "r2",
-     "course": "meal",
-     "price": 473,
-     "qty": 1
-    },
-    {
-     "recipeId": "r1",
-     "course": "meal",
-     "price": 179,
-     "qty": 3
-    },
-    {
-     "recipeId": "a1",
-     "course": "addon",
-     "price": 49,
-     "qty": 2
-    }
-   ],
-   "coupon": null,
-   "freeMeal": true,
-   "out": {
-    "subtotal": 1108,
-    "delivery": 0,
-    "packing": 10,
-    "taxes": 40,
-    "discount": 0,
-    "freeMeal": 300,
-    "total": 858,
-    "coupon": null,
-    "couponError": null
-   }
-  },
-  {
-   "items": [
-    {
-     "recipeId": "r2",
-     "course": "meal",
-     "price": 473,
-     "qty": 1
-    },
-    {
-     "recipeId": "r1",
-     "course": "meal",
-     "price": 179,
-     "qty": 3
-    },
-    {
-     "recipeId": "a1",
-     "course": "addon",
-     "price": 49,
-     "qty": 2
-    }
-   ],
-   "coupon": "WELCOME50",
-   "freeMeal": false,
-   "out": {
-    "subtotal": 1108,
+    "subtotal": 996,
     "delivery": 0,
     "packing": 10,
     "taxes": 50,
-    "discount": 100,
+    "discount": 0,
     "freeMeal": 0,
-    "total": 1068,
-    "coupon": "WELCOME50",
+    "total": 1056,
+    "coupon": null,
     "couponError": null
    }
   },
@@ -996,7 +927,7 @@
     {
      "recipeId": "r2",
      "course": "meal",
-     "price": 473,
+     "price": 361,
      "qty": 1
     },
     {
@@ -1012,16 +943,51 @@
      "qty": 2
     }
    ],
-   "coupon": "WELCOME50",
+   "coupon": null,
    "freeMeal": true,
    "out": {
-    "subtotal": 1108,
+    "subtotal": 996,
     "delivery": 0,
     "packing": 10,
     "taxes": 35,
-    "discount": 100,
+    "discount": 0,
     "freeMeal": 300,
-    "total": 753,
+    "total": 741,
+    "coupon": null,
+    "couponError": null
+   }
+  },
+  {
+   "items": [
+    {
+     "recipeId": "r2",
+     "course": "meal",
+     "price": 361,
+     "qty": 1
+    },
+    {
+     "recipeId": "r1",
+     "course": "meal",
+     "price": 179,
+     "qty": 3
+    },
+    {
+     "recipeId": "a1",
+     "course": "addon",
+     "price": 49,
+     "qty": 2
+    }
+   ],
+   "coupon": "WELCOME50",
+   "freeMeal": false,
+   "out": {
+    "subtotal": 996,
+    "delivery": 0,
+    "packing": 10,
+    "taxes": 45,
+    "discount": 100,
+    "freeMeal": 0,
+    "total": 951,
     "coupon": "WELCOME50",
     "couponError": null
    }
@@ -1031,7 +997,42 @@
     {
      "recipeId": "r2",
      "course": "meal",
-     "price": 473,
+     "price": 361,
+     "qty": 1
+    },
+    {
+     "recipeId": "r1",
+     "course": "meal",
+     "price": 179,
+     "qty": 3
+    },
+    {
+     "recipeId": "a1",
+     "course": "addon",
+     "price": 49,
+     "qty": 2
+    }
+   ],
+   "coupon": "WELCOME50",
+   "freeMeal": true,
+   "out": {
+    "subtotal": 996,
+    "delivery": 0,
+    "packing": 10,
+    "taxes": 30,
+    "discount": 100,
+    "freeMeal": 300,
+    "total": 636,
+    "coupon": "WELCOME50",
+    "couponError": null
+   }
+  },
+  {
+   "items": [
+    {
+     "recipeId": "r2",
+     "course": "meal",
+     "price": 361,
      "qty": 1
     },
     {
@@ -1050,13 +1051,13 @@
    "coupon": "freshpaw",
    "freeMeal": false,
    "out": {
-    "subtotal": 1108,
+    "subtotal": 996,
     "delivery": 0,
     "packing": 10,
-    "taxes": 52,
+    "taxes": 46,
     "discount": 75,
     "freeMeal": 0,
-    "total": 1095,
+    "total": 977,
     "coupon": "FRESHPAW",
     "couponError": null
    }
@@ -1066,7 +1067,7 @@
     {
      "recipeId": "r2",
      "course": "meal",
-     "price": 473,
+     "price": 361,
      "qty": 1
     },
     {
@@ -1085,13 +1086,13 @@
    "coupon": "freshpaw",
    "freeMeal": true,
    "out": {
-    "subtotal": 1108,
+    "subtotal": 996,
     "delivery": 0,
     "packing": 10,
-    "taxes": 37,
+    "taxes": 31,
     "discount": 75,
     "freeMeal": 300,
-    "total": 780,
+    "total": 662,
     "coupon": "FRESHPAW",
     "couponError": null
    }
@@ -1101,7 +1102,7 @@
     {
      "recipeId": "r2",
      "course": "meal",
-     "price": 473,
+     "price": 361,
      "qty": 1
     },
     {
@@ -1120,13 +1121,13 @@
    "coupon": "FREEDEL",
    "freeMeal": false,
    "out": {
-    "subtotal": 1108,
+    "subtotal": 996,
     "delivery": 0,
     "packing": 10,
-    "taxes": 55,
+    "taxes": 50,
     "discount": 0,
     "freeMeal": 0,
-    "total": 1173,
+    "total": 1056,
     "coupon": "FREEDEL",
     "couponError": null
    }
@@ -1136,7 +1137,7 @@
     {
      "recipeId": "r2",
      "course": "meal",
-     "price": 473,
+     "price": 361,
      "qty": 1
     },
     {
@@ -1155,13 +1156,13 @@
    "coupon": "FREEDEL",
    "freeMeal": true,
    "out": {
-    "subtotal": 1108,
+    "subtotal": 996,
     "delivery": 0,
     "packing": 10,
-    "taxes": 40,
+    "taxes": 35,
     "discount": 0,
     "freeMeal": 300,
-    "total": 858,
+    "total": 741,
     "coupon": "FREEDEL",
     "couponError": null
    }
@@ -1171,7 +1172,7 @@
     {
      "recipeId": "r2",
      "course": "meal",
-     "price": 473,
+     "price": 361,
      "qty": 1
     },
     {
@@ -1190,13 +1191,13 @@
    "coupon": "OLD",
    "freeMeal": false,
    "out": {
-    "subtotal": 1108,
+    "subtotal": 996,
     "delivery": 0,
     "packing": 10,
-    "taxes": 55,
+    "taxes": 50,
     "discount": 0,
     "freeMeal": 0,
-    "total": 1173,
+    "total": 1056,
     "coupon": null,
     "couponError": "Invalid or expired code"
    }
@@ -1206,7 +1207,7 @@
     {
      "recipeId": "r2",
      "course": "meal",
-     "price": 473,
+     "price": 361,
      "qty": 1
     },
     {
@@ -1225,13 +1226,13 @@
    "coupon": "OLD",
    "freeMeal": true,
    "out": {
-    "subtotal": 1108,
+    "subtotal": 996,
     "delivery": 0,
     "packing": 10,
-    "taxes": 40,
+    "taxes": 35,
     "discount": 0,
     "freeMeal": 300,
-    "total": 858,
+    "total": 741,
     "coupon": null,
     "couponError": "Invalid or expired code"
    }
@@ -1241,7 +1242,7 @@
     {
      "recipeId": "r2",
      "course": "meal",
-     "price": 473,
+     "price": 361,
      "qty": 1
     },
     {
@@ -1260,13 +1261,13 @@
    "coupon": "NOPE",
    "freeMeal": false,
    "out": {
-    "subtotal": 1108,
+    "subtotal": 996,
     "delivery": 0,
     "packing": 10,
-    "taxes": 55,
+    "taxes": 50,
     "discount": 0,
     "freeMeal": 0,
-    "total": 1173,
+    "total": 1056,
     "coupon": null,
     "couponError": "Invalid or expired code"
    }
@@ -1276,7 +1277,7 @@
     {
      "recipeId": "r2",
      "course": "meal",
-     "price": 473,
+     "price": 361,
      "qty": 1
     },
     {
@@ -1295,13 +1296,13 @@
    "coupon": "NOPE",
    "freeMeal": true,
    "out": {
-    "subtotal": 1108,
+    "subtotal": 996,
     "delivery": 0,
     "packing": 10,
-    "taxes": 40,
+    "taxes": 35,
     "discount": 0,
     "freeMeal": 300,
-    "total": 858,
+    "total": 741,
     "coupon": null,
     "couponError": "Invalid or expired code"
    }
@@ -1587,66 +1588,66 @@
     {
      "recipeId": "r2",
      "course": "meal",
-     "price": 349,
+     "price": 249,
      "qty": 1
     }
    ],
    "coupon": null,
    "freeMeal": false,
    "out": {
-    "subtotal": 349,
-    "delivery": 29,
-    "packing": 10,
-    "taxes": 17,
-    "discount": 0,
-    "freeMeal": 0,
-    "total": 405,
-    "coupon": null,
-    "couponError": null
-   }
-  },
-  {
-   "items": [
-    {
-     "recipeId": "r2",
-     "course": "meal",
-     "price": 349,
-     "qty": 1
-    }
-   ],
-   "coupon": null,
-   "freeMeal": true,
-   "out": {
-    "subtotal": 349,
-    "delivery": 29,
-    "packing": 10,
-    "taxes": 2,
-    "discount": 0,
-    "freeMeal": 300,
-    "total": 90,
-    "coupon": null,
-    "couponError": null
-   }
-  },
-  {
-   "items": [
-    {
-     "recipeId": "r2",
-     "course": "meal",
-     "price": 349,
-     "qty": 1
-    }
-   ],
-   "coupon": "WELCOME50",
-   "freeMeal": false,
-   "out": {
-    "subtotal": 349,
+    "subtotal": 249,
     "delivery": 29,
     "packing": 10,
     "taxes": 12,
-    "discount": 100,
+    "discount": 0,
     "freeMeal": 0,
     "total": 300,
+    "coupon": null,
+    "couponError": null
+   }
+  },
+  {
+   "items": [
+    {
+     "recipeId": "r2",
+     "course": "meal",
+     "price": 249,
+     "qty": 1
+    }
+   ],
+   "coupon": null,
+   "freeMeal": true,
+   "out": {
+    "subtotal": 249,
+    "delivery": 29,
+    "packing": 10,
+    "taxes": 0,
+    "discount": 0,
+    "freeMeal": 249,
+    "total": 39,
+    "coupon": null,
+    "couponError": null
+   }
+  },
+  {
+   "items": [
+    {
+     "recipeId": "r2",
+     "course": "meal",
+     "price": 249,
+     "qty": 1
+    }
+   ],
+   "coupon": "WELCOME50",
+   "freeMeal": false,
+   "out": {
+    "subtotal": 249,
+    "delivery": 29,
+    "packing": 10,
+    "taxes": 7,
+    "discount": 100,
+    "freeMeal": 0,
+    "total": 195,
     "coupon": "WELCOME50",
     "couponError": null
    }
@@ -1656,20 +1657,20 @@
     {
      "recipeId": "r2",
      "course": "meal",
-     "price": 349,
+     "price": 249,
      "qty": 1
     }
    ],
    "coupon": "WELCOME50",
    "freeMeal": true,
    "out": {
-    "subtotal": 349,
+    "subtotal": 249,
     "delivery": 29,
     "packing": 10,
-    "taxes": 1,
-    "discount": 25,
-    "freeMeal": 300,
-    "total": 64,
+    "taxes": 0,
+    "discount": 0,
+    "freeMeal": 249,
+    "total": 39,
     "coupon": "WELCOME50",
     "couponError": null
    }
@@ -1679,22 +1680,22 @@
     {
      "recipeId": "r2",
      "course": "meal",
-     "price": 349,
+     "price": 249,
      "qty": 1
     }
    ],
    "coupon": "freshpaw",
    "freeMeal": false,
    "out": {
-    "subtotal": 349,
+    "subtotal": 249,
     "delivery": 29,
     "packing": 10,
-    "taxes": 17,
+    "taxes": 12,
     "discount": 0,
     "freeMeal": 0,
-    "total": 405,
+    "total": 300,
     "coupon": null,
-    "couponError": "Add ₹50 more to use FRESHPAW"
+    "couponError": "Add ₹150 more to use FRESHPAW"
    }
   },
   {
@@ -1702,22 +1703,22 @@
     {
      "recipeId": "r2",
      "course": "meal",
-     "price": 349,
+     "price": 249,
      "qty": 1
     }
    ],
    "coupon": "freshpaw",
    "freeMeal": true,
    "out": {
-    "subtotal": 349,
+    "subtotal": 249,
     "delivery": 29,
     "packing": 10,
-    "taxes": 2,
+    "taxes": 0,
     "discount": 0,
-    "freeMeal": 300,
-    "total": 90,
+    "freeMeal": 249,
+    "total": 39,
     "coupon": null,
-    "couponError": "Add ₹50 more to use FRESHPAW"
+    "couponError": "Add ₹150 more to use FRESHPAW"
    }
   },
   {
@@ -1725,20 +1726,20 @@
     {
      "recipeId": "r2",
      "course": "meal",
-     "price": 349,
+     "price": 249,
      "qty": 1
     }
    ],
    "coupon": "FREEDEL",
    "freeMeal": false,
    "out": {
-    "subtotal": 349,
+    "subtotal": 249,
     "delivery": 29,
     "packing": 10,
-    "taxes": 17,
+    "taxes": 12,
     "discount": 29,
     "freeMeal": 0,
-    "total": 376,
+    "total": 271,
     "coupon": "FREEDEL",
     "couponError": null
    }
@@ -1748,20 +1749,20 @@
     {
      "recipeId": "r2",
      "course": "meal",
-     "price": 349,
+     "price": 249,
      "qty": 1
     }
    ],
    "coupon": "FREEDEL",
    "freeMeal": true,
    "out": {
-    "subtotal": 349,
+    "subtotal": 249,
     "delivery": 29,
     "packing": 10,
-    "taxes": 2,
+    "taxes": 0,
     "discount": 29,
-    "freeMeal": 300,
-    "total": 61,
+    "freeMeal": 249,
+    "total": 10,
     "coupon": "FREEDEL",
     "couponError": null
    }
@@ -1771,20 +1772,20 @@
     {
      "recipeId": "r2",
      "course": "meal",
-     "price": 349,
+     "price": 249,
      "qty": 1
     }
    ],
    "coupon": "OLD",
    "freeMeal": false,
    "out": {
-    "subtotal": 349,
+    "subtotal": 249,
     "delivery": 29,
     "packing": 10,
-    "taxes": 17,
+    "taxes": 12,
     "discount": 0,
     "freeMeal": 0,
-    "total": 405,
+    "total": 300,
     "coupon": null,
     "couponError": "Invalid or expired code"
    }
@@ -1794,20 +1795,20 @@
     {
      "recipeId": "r2",
      "course": "meal",
-     "price": 349,
+     "price": 249,
      "qty": 1
     }
    ],
    "coupon": "OLD",
    "freeMeal": true,
    "out": {
-    "subtotal": 349,
+    "subtotal": 249,
     "delivery": 29,
     "packing": 10,
-    "taxes": 2,
+    "taxes": 0,
     "discount": 0,
-    "freeMeal": 300,
-    "total": 90,
+    "freeMeal": 249,
+    "total": 39,
     "coupon": null,
     "couponError": "Invalid or expired code"
    }
@@ -1817,20 +1818,20 @@
     {
      "recipeId": "r2",
      "course": "meal",
-     "price": 349,
+     "price": 249,
      "qty": 1
     }
    ],
    "coupon": "NOPE",
    "freeMeal": false,
    "out": {
-    "subtotal": 349,
+    "subtotal": 249,
     "delivery": 29,
     "packing": 10,
-    "taxes": 17,
+    "taxes": 12,
     "discount": 0,
     "freeMeal": 0,
-    "total": 405,
+    "total": 300,
     "coupon": null,
     "couponError": "Invalid or expired code"
    }
@@ -1840,20 +1841,20 @@
     {
      "recipeId": "r2",
      "course": "meal",
-     "price": 349,
+     "price": 249,
      "qty": 1
     }
    ],
    "coupon": "NOPE",
    "freeMeal": true,
    "out": {
-    "subtotal": 349,
+    "subtotal": 249,
     "delivery": 29,
     "packing": 10,
-    "taxes": 2,
+    "taxes": 0,
     "discount": 0,
-    "freeMeal": 300,
-    "total": 90,
+    "freeMeal": 249,
+    "total": 39,
     "coupon": null,
     "couponError": "Invalid or expired code"
    }
@@ -2126,141 +2127,253 @@
  "portions": [
   {
    "base": 49,
-   "portion": "Small",
+   "price500": null,
+   "portion": "250 g",
    "out": 49
   },
   {
    "base": 49,
-   "portion": "Regular",
-   "out": 69
+   "price500": null,
+   "portion": "500 g",
+   "out": 71
   },
   {
    "base": 49,
-   "portion": "Large",
-   "out": 93
+   "price500": null,
+   "portion": "Pack",
+   "out": 49
   },
   {
    "base": 49,
+   "price500": 290,
+   "portion": "250 g",
+   "out": 49
+  },
+  {
+   "base": 49,
+   "price500": 290,
+   "portion": "500 g",
+   "out": 290
+  },
+  {
+   "base": 49,
+   "price500": 290,
    "portion": "Pack",
    "out": 49
   },
   {
    "base": 99,
-   "portion": "Small",
+   "price500": null,
+   "portion": "250 g",
    "out": 99
   },
   {
    "base": 99,
-   "portion": "Regular",
-   "out": 139
+   "price500": null,
+   "portion": "500 g",
+   "out": 144
   },
   {
    "base": 99,
-   "portion": "Large",
-   "out": 188
+   "price500": null,
+   "portion": "Pack",
+   "out": 99
   },
   {
    "base": 99,
+   "price500": 290,
+   "portion": "250 g",
+   "out": 99
+  },
+  {
+   "base": 99,
+   "price500": 290,
+   "portion": "500 g",
+   "out": 290
+  },
+  {
+   "base": 99,
+   "price500": 290,
    "portion": "Pack",
    "out": 99
   },
   {
    "base": 179,
-   "portion": "Small",
+   "price500": null,
+   "portion": "250 g",
    "out": 179
   },
   {
    "base": 179,
-   "portion": "Regular",
-   "out": 251
+   "price500": null,
+   "portion": "500 g",
+   "out": 260
   },
   {
    "base": 179,
-   "portion": "Large",
-   "out": 340
+   "price500": null,
+   "portion": "Pack",
+   "out": 179
   },
   {
    "base": 179,
+   "price500": 290,
+   "portion": "250 g",
+   "out": 179
+  },
+  {
+   "base": 179,
+   "price500": 290,
+   "portion": "500 g",
+   "out": 290
+  },
+  {
+   "base": 179,
+   "price500": 290,
    "portion": "Pack",
    "out": 179
   },
   {
    "base": 185,
-   "portion": "Small",
+   "price500": null,
+   "portion": "250 g",
    "out": 185
   },
   {
    "base": 185,
-   "portion": "Regular",
-   "out": 259
+   "price500": null,
+   "portion": "500 g",
+   "out": 268
   },
   {
    "base": 185,
-   "portion": "Large",
-   "out": 352
+   "price500": null,
+   "portion": "Pack",
+   "out": 185
   },
   {
    "base": 185,
+   "price500": 290,
+   "portion": "250 g",
+   "out": 185
+  },
+  {
+   "base": 185,
+   "price500": 290,
+   "portion": "500 g",
+   "out": 290
+  },
+  {
+   "base": 185,
+   "price500": 290,
    "portion": "Pack",
    "out": 185
   },
   {
    "base": 249,
-   "portion": "Small",
+   "price500": null,
+   "portion": "250 g",
    "out": 249
   },
   {
    "base": 249,
-   "portion": "Regular",
-   "out": 349
+   "price500": null,
+   "portion": "500 g",
+   "out": 361
   },
   {
    "base": 249,
-   "portion": "Large",
-   "out": 473
+   "price500": null,
+   "portion": "Pack",
+   "out": 249
   },
   {
    "base": 249,
+   "price500": 290,
+   "portion": "250 g",
+   "out": 249
+  },
+  {
+   "base": 249,
+   "price500": 290,
+   "portion": "500 g",
+   "out": 290
+  },
+  {
+   "base": 249,
+   "price500": 290,
    "portion": "Pack",
    "out": 249
   },
   {
    "base": 263,
-   "portion": "Small",
+   "price500": null,
+   "portion": "250 g",
    "out": 263
   },
   {
    "base": 263,
-   "portion": "Regular",
-   "out": 368
+   "price500": null,
+   "portion": "500 g",
+   "out": 381
   },
   {
    "base": 263,
-   "portion": "Large",
-   "out": 500
+   "price500": null,
+   "portion": "Pack",
+   "out": 263
   },
   {
    "base": 263,
+   "price500": 290,
+   "portion": "250 g",
+   "out": 263
+  },
+  {
+   "base": 263,
+   "price500": 290,
+   "portion": "500 g",
+   "out": 290
+  },
+  {
+   "base": 263,
+   "price500": 290,
    "portion": "Pack",
    "out": 263
   },
   {
    "base": 349,
-   "portion": "Small",
+   "price500": null,
+   "portion": "250 g",
    "out": 349
   },
   {
    "base": 349,
-   "portion": "Regular",
-   "out": 489
+   "price500": null,
+   "portion": "500 g",
+   "out": 506
   },
   {
    "base": 349,
-   "portion": "Large",
-   "out": 663
+   "price500": null,
+   "portion": "Pack",
+   "out": 349
   },
   {
    "base": 349,
+   "price500": 290,
+   "portion": "250 g",
+   "out": 349
+  },
+  {
+   "base": 349,
+   "price500": 290,
+   "portion": "500 g",
+   "out": 290
+  },
+  {
+   "base": 349,
+   "price500": 290,
    "portion": "Pack",
    "out": 349
   }

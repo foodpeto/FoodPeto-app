@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../common/widgets.dart';
 import '../../core/format.dart';
+import '../../core/constants.dart';
 import '../../core/logic.dart';
 import '../../core/theme.dart';
 import '../../models/order.dart';
@@ -26,7 +27,8 @@ class OrdersScreen extends StatelessWidget {
     for (final i in o.items) {
       final r = db.recipe(i.recipeId);
       if (r != null && r.available && fitsPet(r, p) && (r.course != 'meal' || onMenu(db, wk, day, r.id))) {
-        c.addLine(r, i.portion, i.slot, wk, day, i.qty);
+        final meal = r.course == 'meal';
+        c.addLine(r, !meal ? 'Pack' : kPortions.any((x) => x.id == i.portion) ? i.portion : recommendedPortion(p), meal ? r.diet : 'anytime', wk, day, i.qty);
       } else {
         skipped += 1;
       }

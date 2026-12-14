@@ -45,12 +45,13 @@ class _SearchScreenState extends State<SearchScreen> {
       if (r.course != 'meal') return (day, 'anytime');
       if (menu == null) return null;
       for (var i = kDays.indexOf(day); i < 7; i++) {
-        for (final slot in kSlots) {
-          if (menu.slot(kDays[i], slot).has(r.id)) return (kDays[i], slot);
-        }
+        if (menu.has(kDays[i], r.id)) return (kDays[i], r.diet);
       }
       return null;
     }
+
+    // dishes you can order first
+    list = [...list.where((r) => nextServing(r) != null), ...list.where((r) => nextServing(r) == null)];
 
     return Scaffold(
       appBar: AppBar(
@@ -98,7 +99,7 @@ class _SearchScreenState extends State<SearchScreen> {
                   slot: ns.$2,
                   week: wk,
                   day: ns.$1,
-                  badge: FpBadge(ns.$2 == 'anytime' ? 'Available today' : '${ns.$1 == day ? 'Today' : kDayNames[ns.$1]} · ${ns.$2}'),
+                  badge: FpBadge(ns.$2 == 'anytime' ? 'Available today' : '${ns.$1 == day ? 'Today' : kDayNames[ns.$1]} · ${sectionLabel(ns.$2)}'),
                 )
               else
                 UnavailableDish(r),

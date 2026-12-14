@@ -46,7 +46,8 @@ void main() {
 
   test('portionPrice() matches logic.js', () {
     for (final p in jList(fx['portions'])) {
-      expect(portionPrice(p['base'] as num, p['portion'] as String), p['out'], reason: '$p');
+      final r = Recipe.fromJson({'price': p['base'], 'price500': p['price500']});
+      expect(portionPrice(r, p['portion'] as String), p['out'], reason: '$p');
     }
   });
 

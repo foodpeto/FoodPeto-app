@@ -13,20 +13,17 @@ String dayState(String week, String day) {
   return d.isBefore(t) ? 'past' : d == t ? 'today' : 'future';
 }
 
-/// Only food made for the selected pet: right species, and no non-veg for veg pets.
-bool fitsPet(Recipe r, Pet? p) => p == null || (r.species.contains(p.species) && !(p.diet == 'veg' && r.diet == 'nonveg'));
+/// Only food made for the selected pet: right species, and only veg for veg pets (egg bowls have their own section).
+bool fitsPet(Recipe r, Pet? p) => p == null || (r.species.contains(p.species) && !(p.diet == 'veg' && r.diet != 'veg'));
 
 String petKind(Pet? p) => p == null ? 'pet' : (p.isCat ? 'cat' : 'dog');
 
 String whyNot(Recipe r, Pet p) =>
-    !r.species.contains(p.species) ? 'made for ${r.species.join(' & ')}s only' : "it's non-veg and ${p.name} eats veg";
+    !r.species.contains(p.species) ? 'made for ${r.species.join(' & ')}s only' : "it isn't veg and ${p.name} eats veg";
 
 String recommendedPortion(Pet? p) {
-  if (p == null) return 'Regular';
-  final w = p.weight;
-  // JS: p.weight < 10 ? Small : p.weight <= 25 ? Regular : Large (undefined weight → comparisons false → Large)
-  if (w == null) return 'Large';
-  return w < 10 ? 'Small' : w <= 25 ? 'Regular' : 'Large';
+  final w = p?.weight;
+  return w != null && w < 10 ? '250 g' : '500 g';
 }
 
 /// First allergen of the pet found in the dish (ALLERGEN_RX), or null.
@@ -40,19 +37,14 @@ String? allergyHit(Recipe r, Pet? p) {
   return null;
 }
 
-/// Published dishes for a day & slot that are available and suit the pet (non-veg first, then veg).
-List<Recipe> dishesFor(Snapshot db, String week, String day, String slot, Pet? p) {
-  final m = db.publishedMenu(week);
-  if (m == null) return const [];
-  final s = m.days[day]?[slot];
-  if (s == null) return const [];
-  return [s.nonveg, s.veg].whereType<String>().map(db.recipe).whereType<Recipe>().where((r) => r.available && fitsPet(r, p)).toList();
+/// The available dish in a menu section (non-veg / egg / veg) on a day, or null.
+Recipe? dishOf(Snapshot db, String week, String day, String section) {
+  final id = db.publishedMenu(week)?.dish(day, section);
+  final r = id == null ? null : db.recipe(id);
+  return r != null && r.available ? r : null;
 }
 
-bool onMenu(Snapshot db, String week, String day, String id) {
-  final m = db.publishedMenu(week);
-  return m != null && kSlots.any((s) => m.slot(day, s).has(id));
-}
+bool onMenu(Snapshot db, String week, String day, String id) => db.publishedMenu(week)?.has(day, id) ?? false;
 
 /// Recipes in a category — only ones suitable for the selected pet (catList()).
 List<Recipe> catList(Snapshot db, String? cat, Pet? p) {
@@ -64,9 +56,9 @@ List<Recipe> catList(Snapshot db, String? cat, Pet? p) {
     case 'puppy':
       list = list.where((r) => r.course == 'meal' && (r.tags.contains('Puppy') || rx('egg|curd|khichdi', r.name)));
     case 'kitten':
-      list = list.where((r) => r.course == 'meal' && (r.tags.contains('Kitten') || rx('pâté|tuna|fish', r.name)));
-    case 'veg':
-      list = list.where((r) => r.diet != 'nonveg' && r.course == 'meal');
+      list = list.where((r) => r.course == 'meal' && (r.tags.contains('Kitten') || rx('pâté|tuna|fish|sardine', r.name)));
+    case 'veg' || 'egg':
+      list = list.where((r) => r.diet == cat && r.course == 'meal');
     case 'treat':
       list = list.where((r) => r.course == 'treat');
     case 'addon':
@@ -80,7 +72,7 @@ List<Recipe> catList(Snapshot db, String? cat, Pet? p) {
 }
 
 const kCategoryTitles = {
-  'dog': 'Dog meals', 'cat': 'Cat meals', 'puppy': 'For puppies', 'kitten': 'For kittens', 'veg': 'Veg & egg bowls',
+  'dog': 'Dog meals', 'cat': 'Cat meals', 'puppy': 'For puppies', 'kitten': 'For kittens', 'egg': 'Egg meals', 'veg': 'Veg bowls',
   'treat': 'Treats', 'addon': 'Add-ons', 'gentle': 'Gentle on tummies', 'best': 'Bestsellers',
 };
 
@@ -89,9 +81,9 @@ List<(String id, String emoji, String label)> homeCategories(Snapshot db, Pet? p
   final isCat = petKind(p) == 'cat';
   final base = isCat
       ? [('cat', '🐱', 'Cat meals'), ('kitten', '🐈', 'Kitten')]
-      : [('dog', '🐶', 'Dog meals'), ('puppy', '🐕', 'Puppy'), ('veg', '🥦', 'Veg bowls')];
+      : [('dog', '🐶', 'Dog meals'), ('puppy', '🐕', 'Puppy')];
   return [
-    ...base,
+    ...base, ('egg', '🥚', 'Egg meals'), ('veg', '🥦', 'Veg bowls'),
     ('treat', isCat ? '🐟' : '🦴', 'Treats'), ('addon', '🥣', 'Add-ons'), ('gentle', '🌿', 'Gentle tummy'), ('best', '⭐', 'Bestsellers'),
   ].where((c) => catList(db, c.$1, p).isNotEmpty).toList();
 }

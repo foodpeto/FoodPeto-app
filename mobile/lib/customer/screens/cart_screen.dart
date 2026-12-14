@@ -43,7 +43,7 @@ class CartScreen extends StatelessWidget {
     final hasMeal = c.cart.items.any((i) => i.course == 'meal');
     if (c.useFreeMeal && (r.available == 0 || !hasMeal)) c.useFreeMeal = false;
     final q = c.quoteFor(db, coupon: c.cart.coupon, freeMeal: c.useFreeMeal);
-    c.deliverySlot ??= c.cart.items.any((i) => i.slot == 'morning') ? kDeliverySlots[0] : kDeliverySlots[2];
+    c.deliverySlot ??= kDeliverySlots[2];
     final toFree = db.settings.freeAbove - q.subtotal;
     final cartDate = dateOf(c.cart.week!, c.cart.day!);
 

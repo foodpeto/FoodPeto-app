@@ -1,7 +1,7 @@
 name: foodpeto
 description: "FoodPeto — one app for pet parents and delivery partners."
 publish_to: 'none'
-version: 2.0.0+3
+version: 2.0.1+6
 
 environment:
   sdk: ^3.10.3

@@ -2,6 +2,7 @@
 const L = require('../web/shared/logic');
 const { makeOrder } = require('./actions');
 const P = require('./passwords');
+const { applyWinterMenu } = require('./winter-menu');
 
 // Demo logins (sample data only — removed when you stop using the demo data). Real users sign up themselves.
 const DEMO_PASSWORD = 'pawsome123';
@@ -38,9 +39,6 @@ function recipes() {
     R('v15', 'Pumpkin Pupcakes', 'Pumpkin, oat flour, curd, honey-free', 'veg', 79, 140, ['🧁', '🎃', '🐾', '#FCEBD6', '#F2C894'], { course: 'treat', tags: ['Treat'], species: ['dog'] }),
   ];
 }
-function menuFrom(nv, v) { const days = {}; L.DAYS.forEach((d, i) => { days[d] = { morning: { nonveg: nv[i][0], veg: v[i][0] }, evening: { nonveg: nv[i][1], veg: v[i][1] } }; }); return days; }
-const MENU_A = () => menuFrom([['r1', 'r2'], ['r3', 'r4'], ['r5', 'r6'], ['r1', 'r7'], ['r3', 'r8'], ['r5', 'r2'], ['r6', 'r8']], [['v1', 'v2'], ['v3', 'v4'], ['v5', 'v6'], ['v7', 'v8'], ['v9', 'v10'], ['v11', 'v12'], ['v13', 'v14']]);
-const MENU_B = () => menuFrom([['r2', 'r9'], ['r1', 'r5'], ['r8', 'r3'], ['r6', 'r4'], ['r9', 'r1'], ['r2', 'r8'], ['r4', 'r3']], [['v9', 'v6'], ['v1', 'v8'], ['v11', 'v14'], ['v5', 'v2'], ['v3', 'v10'], ['v13', 'v4'], ['v7', 'v12']]);
 
 function cust(id, name, phone, area, line, pets, extra = {}) {
   const a = L.AREAS.find((x) => x.name === area);
@@ -48,7 +46,7 @@ function cust(id, name, phone, area, line, pets, extra = {}) {
 }
 
 function seed() {
-  const now = Date.now(); const wk = L.weekKey();
+  const now = Date.now();
   const customers = [
     cust('c1', 'Aarav Sharma', '9876543210', 'Malviya Nagar', 'B-42, Shivalik Apartments', [
       { id: 'p1', name: 'Bruno', species: 'dog', breed: 'Labrador', ageY: 3, ageM: 2, weight: 28, allergies: ['Wheat'], diet: 'nonveg' },
@@ -69,11 +67,7 @@ function seed() {
   const st = {
     meta: { seq: 1040, rev: 1, seededAt: now },
     recipes: recipes(),
-    menus: {
-      [L.addWeeks(wk, -1)]: { status: 'published', publishedAt: now - 864e5 * 9, days: MENU_B(), note: '' },
-      [wk]: { status: 'published', publishedAt: now - 864e5 * 3, days: MENU_A(), note: 'Diwali week special — extra paneer & pumpkin bowls 🪔' },
-      [L.addWeeks(wk, 1)]: { status: 'draft', publishedAt: null, days: MENU_B(), note: '' },
-    },
+    menus: {}, // filled by applyWinterMenu()
     plans: [
       { id: 'pl1', name: 'Trial Pack', days: 3, mealsPerDay: 2, price: 899, mrp: 1074, badge: 'Try first', desc: '6 fresh meals across 3 days. Perfect to see if your pet loves it.', active: true },
       { id: 'pl2', name: 'Weekly Fresh', days: 7, mealsPerDay: 2, price: 2099, mrp: 2506, badge: 'Most popular', desc: 'Morning + evening bowls from the weekly menu, every day.', active: true },
@@ -92,25 +86,26 @@ function seed() {
     ],
     customers, riders, orders: [], accounts: [], staff: [],
     subscriptions: [
-      { id: 'S1001', customerId: 'c2', planId: 'pl2', petId: 'p3', start: now - 864e5 * 2, status: 'active', diet: 'veg', slot: 'Morning · 8–10 AM' },
-      { id: 'S1002', customerId: 'c3', planId: 'pl3', petId: 'p4', start: now - 864e5 * 8, status: 'active', diet: 'nonveg', slot: 'Evening · 6–8 PM' },
+      { id: 'S1001', customerId: 'c2', planId: 'bowls7', petId: 'p3', start: now - 864e5 * 2, status: 'active', diet: 'veg', portion: '250 g', price: 1300, slot: 'Morning · 8–10 AM' },
+      { id: 'S1002', customerId: 'c3', planId: 'bowls28', petId: 'p4', start: now - 864e5 * 8, status: 'active', diet: 'nonveg', portion: '500 g', price: 9500, slot: 'Evening · 6–8 PM' },
     ],
     settings: { city: 'Jaipur', deliveryFee: 29, freeAbove: 499, packing: 10, gstPct: 5, kitchenOpen: true, phone: '8209976467', kitchen: 'FoodPeto Kitchen · Tonk Road, Jaipur', cutoff: 'Order by 11 AM for same-day lunch, by 4 PM for dinner', referralsPerReward: 5, freeMealCap: 300 },
   };
+  applyWinterMenu(st); const today = L.todayDay();
   // order history for the dashboards (customers c1–c6; c7 has signed up but not ordered yet)
   const pool = st.recipes.filter((r) => r.course === 'meal');
   for (let i = 0; i < 36; i++) {
     const c = customers[i % 6]; const at = now - 864e5 * (i % 7) - 3600e3 * (2 + ((i * 7) % 9));
-    const items = [pool[(i * 3) % pool.length], pool[(i * 5 + 1) % pool.length]].slice(0, 1 + (i % 2)).map((r) => ({ recipeId: r.id, name: r.name, diet: r.diet, course: 'meal', price: L.portionPrice(r.price, 'Regular'), qty: i % 3 === 0 ? 2 : 1, portion: 'Regular', day: L.DAYS[(new Date(at).getDay() + 6) % 7], slot: 'morning' }));
+    const items = [pool[(i * 3) % pool.length], pool[(i * 5 + 1) % pool.length]].slice(0, 1 + (i % 2)).map((r) => ({ recipeId: r.id, name: r.name, diet: r.diet, course: 'meal', price: L.portionPrice(r, '500 g'), qty: i % 3 === 0 ? 2 : 1, portion: '500 g', day: L.DAYS[(new Date(at).getDay() + 6) % 7], slot: r.diet }));
     const o = makeOrder(st, { customer: c, address: c.addresses[0], items, petId: c.pets[0].id, slot: 'Evening · 6–8 PM', payment: i % 3 ? 'UPI' : 'Cash on delivery', forDate: at });
     o.createdAt = at; o.status = 'delivered'; o.riderId = riders[i % 4].id;
     o.timeline = [{ s: 'placed', at }, { s: 'cooking', at: at + 6e5 }, { s: 'ready', at: at + 24e5 }, { s: 'out', at: at + 3e6 }, { s: 'delivered', at: at + 4.5e6 }];
     if (i % 4 !== 3) o.rating = i % 5 !== 0 ? 5 : 4;
     st.orders.push(o);
   }
-  [['c2', 'placed', ['v1', 'v15']], ['c3', 'cooking', ['r4', 'r10']], ['c4', 'ready', ['r5']]].forEach(([cid, s, ids], k) => {
+  [['c2', 'placed', [`w-${today}-veg`, 'v15']], ['c3', 'cooking', [`w-${today}-nonveg`, 'r10']], ['c4', 'ready', [`w-${today}-egg`]]].forEach(([cid, s, ids], k) => {
     const c = customers.find((x) => x.id === cid);
-    const items = ids.map((id) => { const r = st.recipes.find((x) => x.id === id); return { recipeId: id, name: r.name, diet: r.diet, course: r.course, price: L.portionPrice(r.price, r.course === 'meal' ? 'Regular' : 'Pack'), qty: 1, portion: r.course === 'meal' ? 'Regular' : 'Pack', day: L.todayDay(), slot: r.course === 'meal' ? 'evening' : 'anytime' }; });
+    const items = ids.map((id) => { const r = st.recipes.find((x) => x.id === id); return { recipeId: id, name: r.name, diet: r.diet, course: r.course, price: r.course === 'meal' ? L.portionPrice(r, '500 g') : r.price, qty: 1, portion: r.course === 'meal' ? '500 g' : 'Pack', day: L.todayDay(), slot: r.course === 'meal' ? r.diet : 'anytime' }; });
     const o = makeOrder(st, { customer: c, address: c.addresses[0], items, petId: c.pets[0].id, slot: 'Evening · 6–8 PM', payment: 'UPI',
       instructions: k === 0 ? { comment: 'Please ring the bell twice', customization: ['Mashed / smooth texture'], customText: '', request: 'Pack the pupcakes separately', allergies: ['Chicken'], allergyText: '' } : {} });
     const t0 = now - (25 - k * 8) * 6e4; o.createdAt = t0; o.status = s;

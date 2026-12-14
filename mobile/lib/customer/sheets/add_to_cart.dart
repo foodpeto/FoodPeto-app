@@ -84,7 +84,7 @@ Future<void> _portionSheet(BuildContext context, Recipe r, String slot, String w
                     Text(p.hint, style: FP.tiny),
                   ]),
                 ),
-                Text(money(portionPrice(r.price, p.id)), style: FP.bold),
+                Text(money(portionPrice(r, p.id)), style: FP.bold),
               ]),
             ),
           ),
@@ -101,7 +101,7 @@ Future<void> _portionSheet(BuildContext context, Recipe r, String slot, String w
                 Navigator.pop(ctx);
                 toast(context, 'Added ${r.name} 🐾');
               },
-              child: Text('Add item · ${money(portionPrice(r.price, pick) * qty)}'),
+              child: Text('Add item · ${money(portionPrice(r, pick) * qty)}'),
             ),
           ),
         ]),

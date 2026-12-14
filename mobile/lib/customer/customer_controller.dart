@@ -59,6 +59,8 @@ class InstructionsDraft {
 class CustomerController extends ChangeNotifier {
   CustomerController(this._store) {
     cart = _store.getJson('cart', Cart.fromJson) ?? Cart();
+    // carts saved before bowls moved to 250 g / 500 g can't be ordered any more
+    cart.items.removeWhere((i) => i.course == 'meal' && !kPortions.any((p) => p.id == i.portion));
     petId = _store.getJson<String?>('cust.pet', (v) => v as String?);
     addrId = _store.getJson<String?>('cust.addr', (v) => v as String?);
   }
@@ -115,7 +117,7 @@ class CustomerController extends ChangeNotifier {
     if (line != null) {
       line.qty += qty;
     } else {
-      cart.items.add(CartLine(key: key, recipeId: r.id, name: r.name, diet: r.diet, course: r.course, price: portionPrice(r.price, portion),
+      cart.items.add(CartLine(key: key, recipeId: r.id, name: r.name, diet: r.diet, course: r.course, price: portionPrice(r, portion),
           qty: qty, portion: portion, slot: slot, day: day));
     }
     _save();
@@ -168,5 +170,5 @@ class CustomerScope extends InheritedNotifier<CustomerController> {
 }
 
 /// Constants used by several customer screens.
-const kSlotLabel = {'morning': '☀️ Morning bowl', 'evening': '🌙 Evening bowl', 'anytime': '🦴 Treat / add-on'};
+final kSlotLabel = {for (final s in kSections) s.id: '${s.emoji} ${s.label}', 'anytime': '🦴 Treat / add-on'};
 List<String> get kDeliverySlotList => kDeliverySlots;

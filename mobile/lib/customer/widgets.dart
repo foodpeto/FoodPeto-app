@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../common/widgets.dart';
 import '../core/constants.dart';
 import '../core/format.dart';
+import '../core/logic.dart';
 import '../core/theme.dart';
 import '../models/catalog.dart';
 import '../models/customer.dart';
@@ -36,14 +37,16 @@ class DishRow extends StatelessWidget {
             const SizedBox(height: 4),
             Text(r.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
             Text.rich(TextSpan(children: [
-              TextSpan(text: money(r.price), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
-              TextSpan(text: r.course == 'meal' ? '  · from 250 g' : '  · per pack', style: const TextStyle(color: FP.inkFaint, fontSize: 13, fontWeight: FontWeight.w700)),
+              for (final (i, (price, unit)) in (r.course == 'meal' ? [for (final x in kPortions) (portionPrice(r, x.id), x.id)] : [(r.price, '· per pack')]).indexed) ...[
+                TextSpan(text: '${i > 0 ? '  ·  ' : ''}${money(price)}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                TextSpan(text: ' $unit', style: const TextStyle(color: FP.inkFaint, fontSize: 13, fontWeight: FontWeight.w700)),
+              ],
             ])),
             const SizedBox(height: 4),
             Row(children: [
               const Icon(Icons.star_rounded, size: 15, color: FP.veg),
-              Text(' ${r.rating}', style: const TextStyle(color: FP.veg, fontWeight: FontWeight.w800, fontSize: 13)),
-              Text('  (${r.ratings}) · ${r.kcal} kcal', style: const TextStyle(color: FP.inkFaint, fontSize: 13)),
+              Text(r.ratings == 0 ? ' New' : ' ${r.rating}', style: const TextStyle(color: FP.veg, fontWeight: FontWeight.w800, fontSize: 13)),
+              Text('  ${[if (r.ratings > 0) '(${r.ratings})', if (r.kcal > 0) '${r.kcal} kcal'].join(' · ')}', style: const TextStyle(color: FP.inkFaint, fontSize: 13)),
             ]),
             const SizedBox(height: 4),
             Text(r.ingredients, style: FP.small),

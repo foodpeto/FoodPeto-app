@@ -2,11 +2,12 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 /// Android host features (MainActivity.kt, channel "foodpeto/native") — the same jobs the old
-/// WebView shell did: download + install an APK update, and vibrate for new delivery requests.
+/// WebView shell did: send the user to an update (now the Google Play listing), and vibrate for new delivery requests.
 class NativeBridge {
   static const _ch = MethodChannel('foodpeto/native');
   static bool get available => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
+  /// Opens FoodPeto on Google Play. No APK is downloaded, so no REQUEST_INSTALL_PACKAGES is needed.
   static Future<bool> installUpdate(String url) async {
     if (!available) return false;
     try {

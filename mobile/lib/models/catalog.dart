@@ -20,9 +20,11 @@ class Settings {
 class Recipe {
   const Recipe({required this.id, required this.name, required this.ingredients, required this.diet, required this.price,
       required this.kcal, required this.art, required this.species, required this.tags, required this.rating,
-      required this.ratings, required this.available, required this.course});
+      required this.ratings, required this.available, required this.course, this.price500});
   final String id, name, ingredients, diet, course;
   final int price, kcal, ratings;
+  /// Price of the 500 g bowl (price is the 250 g bowl).
+  final int? price500;
   final List<String> art, species, tags;
   final double rating;
   final bool available;
@@ -31,30 +33,24 @@ class Recipe {
         id: jStr(j['id']), name: jStr(j['name']), ingredients: jStr(j['ingredients']), diet: jStr(j['diet'], 'veg'),
         price: jInt(j['price']), kcal: jInt(j['kcal']), art: jStrList(j['art']), species: jStrList(j['species']),
         tags: jStrList(j['tags']), rating: jDouble(j['rating']), ratings: jInt(j['ratings']), available: jBool(j['available']),
-        course: jStr(j['course'], 'meal'),
+        course: jStr(j['course'], 'meal'), price500: jIntN(j['price500']),
       );
-}
-
-class MenuSlot {
-  const MenuSlot({this.nonveg, this.veg});
-  final String? nonveg, veg;
-  factory MenuSlot.fromJson(Json j) => MenuSlot(nonveg: jStrN(j['nonveg']), veg: jStrN(j['veg']));
-  bool has(String id) => nonveg == id || veg == id;
 }
 
 class Menu {
   const Menu({required this.status, required this.days, this.note = '', this.publishedAt});
   final String status, note;
   final int? publishedAt;
-  /// day → slot → dishes
-  final Map<String, Map<String, MenuSlot>> days;
+  /// day → section (nonveg / egg / veg) → recipe id
+  final Map<String, Map<String, String?>> days;
 
   bool get published => status == 'published';
-  MenuSlot slot(String day, String slot) => days[day]?[slot] ?? const MenuSlot();
+  String? dish(String day, String section) => days[day]?[section];
+  bool has(String day, String id) => days[day]?.containsValue(id) ?? false;
 
   factory Menu.fromJson(Json j) => Menu(
         status: jStr(j['status'], 'draft'), note: jStr(j['note']), publishedAt: jIntN(j['publishedAt']),
-        days: jMap(j['days']).map((d, v) => MapEntry(d, jMap(v).map((s, x) => MapEntry(s, MenuSlot.fromJson(jMap(x)))))),
+        days: jMap(j['days']).map((d, v) => MapEntry(d, jMap(v).map((s, x) => MapEntry(s, x is String ? x : null)))),
       );
 }
 
@@ -67,13 +63,17 @@ class PromoBanner {
 
 class Plan {
   const Plan({required this.id, required this.name, required this.days, required this.mealsPerDay, required this.price,
-      required this.mrp, required this.badge, required this.desc, required this.active});
+      required this.mrp, required this.badge, required this.desc, required this.active, this.prices});
   final String id, name, badge, desc;
   final int days, mealsPerDay, price, mrp;
   final bool active;
+  /// section → bowl size → price; null for older plans with one flat price.
+  final Map<String, Map<String, int>>? prices;
+  int priceFor(String diet, String portion) => prices?[diet]?[portion] ?? price;
   factory Plan.fromJson(Json j) => Plan(
         id: jStr(j['id']), name: jStr(j['name']), days: jInt(j['days'], 1), mealsPerDay: jInt(j['mealsPerDay'], 1),
         price: jInt(j['price']), mrp: jInt(j['mrp']), badge: jStr(j['badge']), desc: jStr(j['desc']), active: jBool(j['active'], true),
+        prices: j['prices'] is Map ? jMap(j['prices']).map((d, v) => MapEntry(d, jMap(v).map((s, x) => MapEntry(s, jInt(x))))) : null,
       );
 }
 
