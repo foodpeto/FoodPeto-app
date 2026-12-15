@@ -43,7 +43,7 @@ class Rider {
 class Snapshot {
   const Snapshot({this.rev = -1, this.settings = const Settings(), this.recipes = const [], this.menus = const {}, this.banners = const [],
       this.plans = const [], this.coupons = const [], this.customers = const [], this.riders = const [], this.orders = const [],
-      this.subscriptions = const [], this.vets = const [], this.vetRequests = const [], this.referral = const Referral(), this.session});
+      this.subscriptions = const [], this.vets = const [], this.vetRequests = const [], this.groomers = const [], this.trainers = const [], this.accessories = const [], this.serviceRequests = const [], this.referral = const Referral(), this.session});
   final int rev;
   final Settings settings;
   final List<Recipe> recipes;
@@ -57,6 +57,9 @@ class Snapshot {
   final List<Subscription> subscriptions;
   final List<Vet> vets;
   final List<VetRequest> vetRequests;
+  final List<ServicePartner> groomers, trainers;
+  final List<AccessorySeller> accessories;
+  final List<ServiceRequest> serviceRequests;
   final Referral referral;
   final Session? session;
 
@@ -77,7 +80,10 @@ class Snapshot {
         coupons: jList(j['coupons']).map(Coupon.fromJson).toList(), customers: jList(j['customers']).map(Customer.fromJson).toList(),
         riders: jList(j['riders']).map(Rider.fromJson).toList(), orders: jList(j['orders']).map(Order.fromJson).toList(),
         subscriptions: jList(j['subscriptions']).map(Subscription.fromJson).toList(), vets: jList(j['vets']).map(Vet.fromJson).toList(),
-        vetRequests: jList(j['vetRequests']).map(VetRequest.fromJson).toList(), referral: Referral.fromJson(jMap(j['referral'])),
+        vetRequests: jList(j['vetRequests']).map(VetRequest.fromJson).toList(),
+        groomers: jList(j['groomers']).map(ServicePartner.fromJson).toList(), trainers: jList(j['trainers']).map(ServicePartner.fromJson).toList(),
+        accessories: jList(j['accessories']).map(AccessorySeller.fromJson).toList(),
+        serviceRequests: jList(j['serviceRequests']).map(ServiceRequest.fromJson).toList(), referral: Referral.fromJson(jMap(j['referral'])),
         session: j['session'] is Map ? Session.fromJson(jMap(j['session'])) : null,
       );
 }

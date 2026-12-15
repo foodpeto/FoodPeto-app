@@ -40,4 +40,8 @@ class CustomerRepository {
       _app.call('requestVet', [
         {'vetId': vetId, 'petId': petId, 'mode': mode, 'message': message, 'preferred': preferred}
       ]);
+  Future<void> requestService({required String kind, required String partnerId, required String petId, required String mode, required String message, required String preferred, String? item, int? qty}) =>
+      _app.call('requestService', [
+        {'kind': kind, 'partnerId': partnerId, 'petId': petId, 'mode': mode, 'message': message, 'preferred': preferred, 'item': ?item, 'qty': ?qty}
+      ]);
 }

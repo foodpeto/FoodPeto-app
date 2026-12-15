@@ -11,6 +11,7 @@ import '../customer_controller.dart';
 import '../sheets/address_sheet.dart';
 import '../widgets.dart';
 import 'pet_form.dart';
+import 'services_screen.dart';
 
 /// Account (#/profile): pets, refer, vets, addresses, orders, plans, support, password, log out, version & update check.
 class ProfileScreen extends StatelessWidget {
@@ -89,6 +90,8 @@ class ProfileScreen extends StatelessWidget {
           child: Column(children: [
             row(emoji('🎁'), 'Refer & earn', 'Code ${r.code} · ${r.available} free meal${r.available == 1 ? '' : 's'} available', () => CustomerShell.tab.value = CustomerTab.refer),
             row(emoji('🩺'), 'Vet care', 'Partner vets · member discounts', () => openVets(context)),
+            row(emoji('🦮'), 'Pet trainers', 'Obedience & behaviour · member discounts', () => openServices(context, ServiceKind.trainer)),
+            row(emoji('✂️'), 'Pet groomers', 'Bath, haircut & spa · member discounts', () => openServices(context, ServiceKind.groomer)),
             row(const Icon(Icons.location_on_outlined), 'Addresses', '${me.addresses.length} saved', () => showAddressSheet(context)),
             row(const Icon(Icons.receipt_long_outlined), 'Your orders', '${db.orders.length} orders', () => CustomerShell.tab.value = CustomerTab.orders),
             row(const Icon(Icons.calendar_month_outlined), 'Meal plans', 'Manage subscriptions', () => openPlans(context)),

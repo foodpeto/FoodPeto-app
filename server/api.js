@@ -177,7 +177,7 @@ function createApi({ dataDir, emailMode = 'dev', ownerEmail, ownerPassword }) {
           if (c) Object.assign(c, { name: 'Deleted user', phone: '', email: '', addresses: [], pets: [], referralCode: null, deleted: true, deletedAt: Date.now() });
           d.subscriptions.forEach((s) => { if (s.customerId === sess.sub && s.status !== 'cancelled') s.status = 'cancelled'; });
           d.orders.forEach((o) => { if (o.customerId === sess.sub) { o.customerName = 'Deleted user'; o.phone = ''; if (o.address) o.address.line = ''; } });
-          d.vetRequests.forEach((r) => { if (r.customerId === sess.sub) Object.assign(r, { customerName: 'Deleted user', phone: '', email: '' }); });
+          [...d.vetRequests, ...d.serviceRequests].forEach((r) => { if (r.customerId === sess.sub) Object.assign(r, { customerName: 'Deleted user', phone: '', email: '' }); });
         } else {
           if (d.orders.some((o) => o.riderId === sess.sub && ACTIVE.includes(o.status))) throw err('Finish your current delivery first');
           const r = d.riders.find((x) => x.id === sess.sub);
@@ -221,6 +221,10 @@ function createApi({ dataDir, emailMode = 'dev', ownerEmail, ownerPassword }) {
       return { ...base, plans: state.plans.filter((p) => p.active || subscriptions.some((s) => s.planId === p.id)), customers: [c], orders, subscriptions,
         vets: state.vets.filter((v) => v.status === 'active' && v.visible).map(({ id, name, clinic, phone, area, address, specialties, modes, consultFee, discountPct, hours }) => ({ id, name, clinic, phone, area, address, specialties, modes, consultFee, discountPct, hours })),
         vetRequests: state.vetRequests.filter((r) => r.customerId === c.id),
+        ...Object.fromEntries(['groomers', 'trainers'].map((k) => [k, state[k].filter((v) => v.status === 'active' && v.visible).map(({ id, kind, name, experienceYears, phone, area, address, specialties, modes, fee, discountPct, hours }) => ({ id, kind, name, experienceYears, phone, area, address, specialties, modes, fee, discountPct, hours }))])),
+        // accessories sellers: only what a shopper needs — no phone, GSTIN or commercial terms
+        accessories: state.accessories.filter((v) => v.status === 'active' && v.visible).map(({ id, kind, name, shopName, area, specialties, otherItems, fee }) => ({ id, kind, name: shopName || name, area, specialties, otherItems: otherItems || '', fee })),
+        serviceRequests: state.serviceRequests.filter((r) => r.customerId === c.id),
         riders: state.riders.filter((x) => riderIds.has(x.id)).map(({ id, name, rating, vehicle, phone }) => ({ id, name, rating, vehicle, phone })),
         referral: { code: c.referralCode, per, qualified, pending: friends.length - qualified, towardNext: qualified % per, earned: r.earned, used: r.used, available: Math.max(0, r.earned - r.used),
           friends: friends.map((x) => ({ name: x.name.split(' ')[0] + ' ' + (x.name.split(' ')[1] || '').slice(0, 1) + '.', joined: x.joined, qualified: x.referralQualified })) } };

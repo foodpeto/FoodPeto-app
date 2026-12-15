@@ -94,6 +94,24 @@ const kVetRequestStatus = {
   'closed': ('Closed', Tone.line),
 };
 
+const kServiceRequestStatus = {
+  'new': ('Request sent', Tone.mustard),
+  'contacted': ('They contacted you', Tone.info),
+  'booked': ('Session booked', Tone.sage),
+  'closed': ('Closed', Tone.line),
+};
+
+const kAccessoryRequestStatus = {
+  'new': ('Request sent', Tone.mustard),
+  'contacted': ('We contacted you', Tone.info),
+  'booked': ('Order confirmed', Tone.sage),
+  'closed': ('Closed', Tone.line),
+};
+const kAccessoryEmoji = {
+  'Toys': '🧸', 'Grooming kits': '🧴', 'Customized nameplates': '🏷️', 'Pet beds': '🛏️', 'Collars & leashes': '🦮', 'Harnesses': '🎽', 'Bowls & feeders': '🥣',
+  'Clothing & costumes': '👕', 'Carriers & crates': '🧳', 'Chews & bones': '🦴', 'Cat scratchers': '🐈', 'Litter & litter boxes': '🪣', 'Shampoo & care': '🧼', 'Training aids': '🎯',
+};
+
 /// Rider: seconds before an unanswered delivery request is declined (web/rider/app.js OFFER_SECONDS).
 const kOfferSeconds = 30;
 const kActiveStatuses = ['placed', 'cooking', 'ready', 'out'];

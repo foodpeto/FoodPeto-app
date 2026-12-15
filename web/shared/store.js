@@ -8,7 +8,7 @@
   const L = window.FPLogic;
   const ROLE = window.FP_ROLE || 'customer';
   const TOKEN_KEY = 'foodpeto.token.' + ROLE;
-  const blank = () => ({ rev: -1, recipes: [], menus: {}, plans: [], coupons: [], banners: [], customers: [], riders: [], orders: [], subscriptions: [], vets: [], vetRequests: [], settings: {}, session: null });
+  const blank = () => ({ rev: -1, recipes: [], menus: {}, plans: [], coupons: [], banners: [], customers: [], riders: [], orders: [], subscriptions: [], vets: [], vetRequests: [], groomers: [], trainers: [], kitchens: [], accessories: [], serviceRequests: [], settings: {}, session: null });
   let token = null; try { token = localStorage.getItem(TOKEN_KEY); } catch (e) { /* storage blocked */ }
   let db = blank(); let online = true;
   const listeners = new Set();

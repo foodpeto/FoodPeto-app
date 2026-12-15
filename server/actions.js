@@ -10,6 +10,27 @@ const strList = (v, maxItems = 12, maxLen = 60) => (Array.isArray(v) ? v.map((x)
 const ACTIVE = ['placed', 'cooking', 'ready', 'out'];
 const VET_SPECIALTIES = ['Dogs', 'Cats', 'Nutrition', 'Vaccination', 'Skin & allergy', 'Surgery', 'Dental', 'Emergency 24×7'];
 const VET_MODES = ['clinic', 'home', 'video'];
+// Groomer, trainer and kitchen-vendor partners share one shape: name, years of experience, contact,
+// address, `specialties` (services offered), `modes` (where the service happens), fee and contract terms.
+// Groomers and trainers are shown to customers and take booking requests; kitchen and accessories vendors are internal only.
+const SERVICE_KINDS = {
+  groomer: { coll: 'groomers', label: 'Groomer', public: true,
+    specialties: ['Dogs', 'Cats', 'Bath & blow-dry', 'Haircut & styling', 'Nail trimming', 'Ear cleaning', 'Tick & flea treatment', 'De-shedding', 'Teeth cleaning', 'Paw & pad care'],
+    modes: ['spa', 'home', 'van'] },
+  trainer: { coll: 'trainers', label: 'Trainer', public: true,
+    specialties: ['Dogs', 'Cats', 'Puppy training', 'Basic obedience', 'Leash training', 'Behaviour correction', 'Agility', 'Socialisation', 'Guard & protection', 'Tricks'],
+    modes: ['center', 'home', 'online'] },
+  kitchen: { coll: 'kitchens', label: 'Kitchen vendor', public: false,
+    specialties: ['Non-veg meals', 'Veg meals', 'Egg meals', 'Dog food', 'Cat food', 'Treats & snacks', 'Bulk prep'],
+    modes: ['pickup', 'delivery'] },
+  accessory: { coll: 'accessories', label: 'Accessories vendor', nameLabel: 'Seller', public: false, shop: true,
+    specialties: ['Toys', 'Grooming kits', 'Customized nameplates', 'Pet beds', 'Collars & leashes', 'Harnesses', 'Bowls & feeders', 'Clothing & costumes',
+      'Carriers & crates', 'Chews & bones', 'Cat scratchers', 'Litter & litter boxes', 'Shampoo & care', 'Training aids'],
+    modes: ['pickup', 'delivery', 'ship'] },
+};
+const kindOf = (k) => SERVICE_KINDS[k] || fail('Unknown partner type');
+/** Everything an accessories seller stocks: the ticked items plus the comma-separated "Other items". */
+const shopItems = (v) => [...(v.specialties || []), ...String(v.otherItems || '').split(',').map((x) => x.trim()).filter(Boolean)];
 
 const findOrder = (st, id) => st.orders.find((o) => o.id === id) || fail('Order not found', 404);
 const me = (st, ctx) => st.customers.find((c) => c.id === ctx.sub) || fail('Please complete sign-up first', 403);
@@ -162,6 +183,21 @@ const customer = {
       vetId: vet.id, vetName: vet.name, clinic: vet.clinic, mode, preferred: str(p.preferred, 60), message: str(p.message, 500) || fail('Tell the vet briefly what the visit is about'), status: 'new', createdAt: Date.now() };
     st.vetRequests.push(r); return { id: r.id };
   },
+  /** Booking request to a groomer or trainer partner, or a buy request to an accessories seller. */
+  requestService(st, ctx, p = {}) {
+    const c = me(st, ctx);
+    const K = kindOf(p.kind); if (!K.public && !K.shop) fail('Unknown partner type');
+    const who = K.shop ? 'FoodPeto team' : K.label.toLowerCase();
+    const sp = st[K.coll].find((v) => v.id === p.partnerId && v.status === 'active' && v.visible) || fail(`This ${who} is not available right now`);
+    const pet = c.pets.find((x) => x.id === p.petId) || fail('Choose which pet this is for');
+    const mode = K.shop ? '' : K.modes.includes(p.mode) && sp.modes.includes(p.mode) ? p.mode : sp.modes[0];
+    if (st.serviceRequests.filter((r) => r.customerId === c.id && r.kind === p.kind && r.status === 'new').length >= (K.shop ? 5 : 3)) fail(`You already have open requests — the ${who} will contact you soon`);
+    const extra = !K.shop ? {} : { item: shopItems(sp).find((x) => x === str(p.item, 60)) || fail('Choose an item this seller stocks'), qty: Math.round(num(p.qty, 1, 50, 1)) };
+    const message = str(p.message, 500); if (!message && !K.shop) fail(`Tell the ${who} briefly what you need`);
+    const r = { id: L.uid('sr'), kind: p.kind, customerId: c.id, customerName: c.name, phone: c.phone, email: c.email, petId: pet.id, petName: pet.name, petSpecies: pet.species, petBreed: pet.breed,
+      partnerId: sp.id, partnerName: K.shop ? sp.shopName || sp.name : sp.name, mode, ...extra, preferred: str(p.preferred, 60), message, status: 'new', createdAt: Date.now() };
+    st.serviceRequests.push(r); return { id: r.id };
+  },
   setSubStatus(st, ctx, id, status) { const s = st.subscriptions.find((x) => x.id === id && x.customerId === ctx.sub) || fail('Subscription not found', 404); s.status = status === 'paused' ? 'paused' : 'active'; return { ok: true }; },
 };
 
@@ -254,6 +290,35 @@ const admin = {
     if (!['new', 'contacted', 'booked', 'closed'].includes(status)) fail('Unknown status');
     r.status = status; r.updatedAt = Date.now(); r.updatedBy = ctx.staffName; return { ok: true };
   },
+  /** Groomer / trainer / kitchen-vendor partner (kind picks the list). */
+  savePartner(st, ctx, kind, v = {}) {
+    const K = kindOf(kind);
+    const clean = {
+      id: str(v.id, 40) || L.uid(kind[0] + 'p'), kind, name: str(v.name, 80) || fail(`${K.nameLabel || (K.label === 'Kitchen vendor' ? 'Kitchen owner' : K.label)}'s name is required`),
+      experienceYears: Math.round(num(v.experienceYears, 0, 80)), phone: phoneOf(v.phone), email: str(v.email, 120), area: str(v.area, 60), address: str(v.address, 200),
+      specialties: strList(v.specialties, 20, 30).filter((s) => K.specialties.includes(s)), modes: strList(v.modes, 3, 20).filter((m) => K.modes.includes(m)),
+      fee: Math.round(num(v.fee, 0, 100000)), discountPct: K.public ? Math.round(num(v.discountPct, 0, 100)) : 0, commissionPct: Math.round(num(v.commissionPct, 0, 100)),
+      partnerSince: str(v.partnerSince, 10), contractEnd: str(v.contractEnd, 10), hours: str(v.hours, 80), notes: str(v.notes, 500),
+      status: v.status === 'paused' ? 'paused' : 'active', visible: (K.public || !!K.shop) && v.visible !== false, updatedAt: Date.now(),
+    };
+    if (kind === 'kitchen') Object.assign(clean, { kitchenName: str(v.kitchenName, 100), fssai: str(v.fssai, 20), capacity: Math.round(num(v.capacity, 0, 100000)) });
+    if (kind === 'accessory') Object.assign(clean, { shopName: str(v.shopName, 100), gstin: str(v.gstin, 15).toUpperCase(), otherItems: str(v.otherItems, 200), minOrder: Math.round(num(v.minOrder, 0, 1000000)) });
+    if (!clean.modes.length) clean.modes = [K.modes[0]];
+    if (clean.email && !P.emailOk(P.normEmail(clean.email))) fail('Enter a valid email or leave it blank');
+    const list = st[K.coll]; const i = list.findIndex((x) => x.id === clean.id);
+    if (i >= 0) list[i] = { ...list[i], ...clean }; else list.push({ ...clean, createdAt: Date.now() });
+    return { id: clean.id };
+  },
+  deletePartner(st, ctx, kind, id) {
+    const K = kindOf(kind);
+    if (st.serviceRequests.some((r) => r.kind === kind && r.partnerId === id && r.status === 'new')) fail('This partner has open requests — close them or pause the partner instead');
+    st[K.coll] = st[K.coll].filter((v) => v.id !== id); return { ok: true };
+  },
+  setServiceRequestStatus(st, ctx, id, status) {
+    const r = st.serviceRequests.find((x) => x.id === id) || fail('Request not found');
+    if (!['new', 'contacted', 'booked', 'closed'].includes(status)) fail('Unknown status');
+    r.status = status; r.updatedAt = Date.now(); r.updatedBy = ctx.staffName; return { ok: true };
+  },
   removeStaff(st, ctx, id) {
     const s = st.staff.find((x) => x.id === id) || fail('Unknown staff member');
     if (id === ctx.sub) fail('You can\'t remove yourself');
@@ -337,4 +402,4 @@ const OWNER_ONLY = new Set(['addStaff', 'updateStaff', 'resetStaffPassword', 're
 const KITCHEN = new Set(['advance', 'setOrderStatus', 'assignRider', 'setRiderOnline', 'saveMenu', 'unpublishMenu', 'saveRecipe']);
 Object.entries(admin).forEach(([k, fn]) => { ACTIONS[k] = { roles: ['admin'], staff: OWNER_ONLY.has(k) ? ['owner'] : KITCHEN.has(k) ? ['owner', 'manager', 'kitchen'] : ['owner', 'manager'], fn }; });
 
-module.exports = { ACTIONS, makeOrder, setStatus, fail, signupCustomer, applyRider, VET_SPECIALTIES, VET_MODES };
+module.exports = { ACTIONS, makeOrder, setStatus, fail, signupCustomer, applyRider, VET_SPECIALTIES, VET_MODES, SERVICE_KINDS };

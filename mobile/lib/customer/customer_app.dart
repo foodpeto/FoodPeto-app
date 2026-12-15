@@ -19,6 +19,8 @@ import 'screens/profile_screen.dart';
 import 'screens/refer_screen.dart';
 import 'screens/search_screen.dart';
 import 'screens/track_screen.dart';
+import 'screens/accessories_screen.dart';
+import 'screens/services_screen.dart';
 import 'screens/vets_screen.dart';
 
 /// Pet-parent section. Owns the customer state and its own navigator so pushed screens
@@ -99,6 +101,8 @@ void openCart(BuildContext context) => Navigator.of(context).push(MaterialPageRo
 void openTrack(BuildContext context, String id) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => TrackScreen(id: id)));
 void openPlans(BuildContext context) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PlansScreen()));
 void openVets(BuildContext context) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const VetsScreen()));
+void openAccessories(BuildContext context) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AccessoriesScreen()));
+void openServices(BuildContext context, ServiceKind kind) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ServicesScreen(kind)));
 
 /// Switch to a bottom-nav tab from anywhere in the customer section (closes pushed screens).
 void goTab(BuildContext context, CustomerTab tab) {

@@ -223,6 +223,21 @@ class HomeScreen extends StatelessWidget {
           ],
         ),
       ])),
+      _section(FpCard(
+        onTap: () => openAccessories(context),
+        gradient: const LinearGradient(colors: [FP.sage, Colors.white]),
+        child: const Row(children: [
+          Text('🧸', style: TextStyle(fontSize: 40)),
+          SizedBox(width: 14),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Buy pet accessories', style: FP.bold),
+              Text('Toys, beds, grooming kits, custom nameplates & more from local sellers.', style: FP.small),
+            ]),
+          ),
+          Icon(Icons.chevron_right),
+        ]),
+      )),
       SignOff('Fresh food for pets.\nHappy paws. 🐾', small: 'Made with love in ${db.settings.city} · ${db.settings.phone}'),
     ]);
   }

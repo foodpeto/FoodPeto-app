@@ -93,6 +93,43 @@ class Vet {
       );
 }
 
+/// Groomer or trainer partner (kind: 'groomer' | 'trainer').
+class ServicePartner {
+  const ServicePartner({required this.id, required this.kind, required this.name, required this.experienceYears, required this.phone, required this.area,
+      required this.address, required this.specialties, required this.modes, required this.fee, required this.discountPct, required this.hours});
+  final String id, kind, name, phone, area, address, hours;
+  final int experienceYears, fee;
+  final List<String> specialties, modes;
+  final num discountPct;
+  factory ServicePartner.fromJson(Json j) => ServicePartner(
+        id: jStr(j['id']), kind: jStr(j['kind']), name: jStr(j['name']), experienceYears: jInt(j['experienceYears']), phone: jStr(j['phone']),
+        area: jStr(j['area']), address: jStr(j['address']), specialties: jStrList(j['specialties']), modes: jStrList(j['modes']),
+        fee: jInt(j['fee']), discountPct: j['discountPct'] is num ? j['discountPct'] as num : 0, hours: jStr(j['hours']),
+      );
+}
+
+/// Accessories seller as customers see it (name is the shop name).
+class AccessorySeller {
+  const AccessorySeller({required this.id, required this.name, required this.area, required this.items, required this.fee});
+  final String id, name, area;
+  final List<String> items; // ticked items + comma-separated "other items"
+  final int fee; // average item price
+  factory AccessorySeller.fromJson(Json j) => AccessorySeller(
+        id: jStr(j['id']), name: jStr(j['name']), area: jStr(j['area']), fee: jInt(j['fee']),
+        items: [...jStrList(j['specialties']), ...jStr(j['otherItems']).split(',').map((x) => x.trim()).where((x) => x.isNotEmpty)],
+      );
+}
+
+class ServiceRequest {
+  const ServiceRequest({required this.id, required this.kind, required this.partnerName, required this.petName, required this.petSpecies, required this.mode, required this.status, required this.createdAt,
+      this.item = '', this.qty = 1});
+  final String id, kind, partnerName, petName, petSpecies, mode, status, item;
+  final int createdAt, qty;
+  factory ServiceRequest.fromJson(Json j) => ServiceRequest(
+      id: jStr(j['id']), kind: jStr(j['kind']), partnerName: jStr(j['partnerName']), petName: jStr(j['petName']), petSpecies: jStr(j['petSpecies']),
+      mode: jStr(j['mode']), status: jStr(j['status'], 'new'), createdAt: jInt(j['createdAt']), item: jStr(j['item']), qty: jInt(j['qty'], 1));
+}
+
 class VetRequest {
   const VetRequest({required this.id, required this.vetName, required this.petName, required this.petSpecies, required this.mode, required this.status, required this.createdAt});
   final String id, vetName, petName, petSpecies, mode, status;

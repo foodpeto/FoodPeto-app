@@ -210,6 +210,9 @@
         <div class="section-title"><h2>Why pet parents switch</h2></div>
         <div class="trust"><div><b>🍳</b>Cooked fresh daily</div><div><b>✅</b>Zero preservatives</div><div><b>🎯</b>100% customised</div><div><b>🩺</b>Vet-balanced recipes</div></div>
       </div>
+      <div class="section">
+        <a href="#/accessories" class="card row" style="padding:16px;gap:14px;background:linear-gradient(120deg,var(--sage),#fff)"><span style="font-size:40px">🧸</span><div class="grow"><b>Buy pet accessories</b><div class="small muted">Toys, beds, grooming kits, custom nameplates & more from local sellers.</div></div>${icons.chev}</a>
+      </div>
       <div class="sign-off">Fresh food for pets.<br>Happy paws. 🐾<small>Made with love in ${esc(db.settings.city)} · ${esc(db.settings.phone)}</small></div>`;
   }
 
@@ -516,6 +519,104 @@
       el.querySelector('#vrs').innerHTML = draw();
     });
   }
+  // Pet groomers & pet trainers: partner lists like Vet care, with booking requests.
+  const SVC = {
+    groomer: { coll: 'groomers', route: 'groomers', label: 'groomer', title: 'Pet groomers', emoji: '✂️', heading: (n) => `Pamper ${n} with a groom`, sub: 'FoodPeto partner groomers — with a discount for our pet parents.',
+      modes: { spa: '💈 At spa / salon', home: '🏠 Home grooming', van: '🚐 Mobile van' }, modeLabel: 'Grooming at', feeLabel: 'Grooming from', cta: 'Book grooming', sheetTitle: 'Book a grooming session',
+      msgPh: 'e.g. full bath & haircut, nail trim, tick treatment', none: 'Partner groomers are coming soon to your area.', disclaimer: 'Grooming is provided by the groomer, not FoodPeto. Tell them about any skin conditions or allergies.' },
+    trainer: { coll: 'trainers', route: 'trainers', label: 'trainer', title: 'Pet trainers', emoji: '🦮', heading: (n) => `Expert trainers for ${n}`, sub: 'FoodPeto partner trainers — with a discount for our pet parents.',
+      modes: { center: '🏟️ At training center', home: '🏠 Home training', online: '📹 Online session' }, modeLabel: 'Session type', feeLabel: 'Per session', cta: 'Book training', sheetTitle: 'Book a training session',
+      msgPh: 'e.g. puppy basics, leash pulling, barking at guests', none: 'Partner trainers are coming soon to your area.', disclaimer: 'Training is provided by the trainer, not FoodPeto.' },
+  };
+  const SVC_REQ = { new: ['Request sent', 'b-mustard'], contacted: ['They contacted you', 'b-info'], booked: ['Session booked', 'b-sage'], closed: ['Closed', 'b-line'] };
+  function Services(kind) {
+    const K = SVC[kind]; const list = api.db[K.coll] || []; const p = pet();
+    const reqs = (api.db.serviceRequests || []).filter((r) => r.kind === kind).sort((a, b) => b.createdAt - a.createdAt);
+    const fitting = list.filter((v) => !p || !v.specialties.some((s) => s === 'Dogs' || s === 'Cats') || v.specialties.includes(p.species === 'cat' ? 'Cats' : 'Dogs'));
+    const yrs = (n) => `${n} yr${n === 1 ? '' : 's'} experience`;
+    return `<div class="week-head" style="padding-bottom:22px"><div class="row between"><a href="#/profile" class="row semibold" style="color:var(--sage-deep)">${icons.back} Account</a></div>
+        <div class="eyebrow" style="color:#E8C27E;margin-top:12px">${K.title}</div><h1>${esc(K.heading(p ? p.name : 'your pet'))}</h1>
+        <p class="small" style="opacity:.85;margin-top:4px">${K.sub}</p></div>
+      ${reqs.length ? `<div class="section"><div class="section-title"><h2 style="font-size:19px">Your requests</h2></div>${reqs.map((r) => `<div class="card" style="padding:12px 14px;margin-bottom:8px"><div class="row between"><b>${esc(r.partnerName)}</b><span class="badge ${SVC_REQ[r.status][1]}">${SVC_REQ[r.status][0]}</span></div><div class="small muted">${r.petSpecies === 'cat' ? '🐱' : '🐶'} ${esc(r.petName)} · ${K.modes[r.mode] || ''} · ${fmtDate(r.createdAt)}</div></div>`).join('')}</div>` : ''}
+      <div class="section">${fitting.length ? fitting.map((v) => `<div class="card" style="padding:16px;margin-bottom:12px">
+        <div class="row" style="gap:12px"><span class="avatar" style="width:48px;height:48px;background:var(--sage);font-size:24px">${K.emoji}</span><div class="grow"><b style="font-size:16px">${esc(v.name)}</b><div class="small muted">${yrs(v.experienceYears)}${v.area ? ` · ${esc(v.area)}` : ''}</div></div>${v.discountPct ? `<span class="badge b-mustard">${v.discountPct}% off</span>` : ''}</div>
+        <div class="row wrap" style="gap:4px;margin-top:10px">${v.specialties.map((s) => `<span class="badge b-line">${esc(s)}</span>`).join('')}</div>
+        <div class="small" style="margin-top:10px">${v.modes.map((m) => K.modes[m]).join(' · ')}</div>
+        ${v.address ? `<div class="small muted">📍 ${esc(v.address)}</div>` : ''}
+        ${v.hours ? `<div class="small muted">🕒 ${esc(v.hours)}</div>` : ''}
+        <div class="row between" style="margin-top:10px"><div><span class="small muted">${K.feeLabel} </span>${v.discountPct ? `<s class="faint small">${money(v.fee)}</s> ` : ''}<b>${money(Math.round(v.fee * (1 - v.discountPct / 100)))}</b></div><span class="tiny muted">FoodPeto member price</span></div>
+        <div class="row" style="margin-top:12px"><a class="btn btn-ghost btn-sm" href="tel:+91${esc(v.phone)}">${icons.phone} Call</a><button class="btn btn-primary btn-sm grow" data-act="svc-req" data-kind="${kind}" data-id="${v.id}">${K.cta}</button></div></div>`).join('') : `<div class="card empty"><div class="big">${K.emoji}</div>${K.none}</div>`}</div>
+      <p class="tiny faint center" style="padding:0 30px">${K.disclaimer}</p>
+      <div class="sign-off" style="font-size:30px">Happy paws. 🐾</div>`;
+  }
+  function serviceRequestSheet(kind, v) {
+    const K = SVC[kind]; const c = me(); let petId = (pet() || c.pets[0]).id; let mode = v.modes[0];
+    const draw = () => `<h3 style="font-size:20px">${K.sheetTitle}</h3><p class="small muted" style="margin:2px 0 12px">${esc(v.name)} will call you on +91 ${esc(c.phone)} to confirm a time.</p>
+      <div class="field"><label>For</label><div class="pets-row">${c.pets.map((x) => `<button class="pet-chip ${petId === x.id ? 'on' : ''}" data-x="pet" data-v="${x.id}"><span class="pe">${petEmoji(x)}</span>${esc(x.name)}</button>`).join('')}</div></div>
+      <div class="field" style="margin-top:12px"><label>${K.modeLabel}</label><div class="row wrap">${v.modes.map((m) => `<button class="chip ${mode === m ? 'on' : ''}" data-x="mode" data-v="${m}">${K.modes[m]}</button>`).join('')}</div></div>
+      <div class="field" style="margin-top:12px"><label>What do you need? *</label><textarea class="input" id="sr-msg" placeholder="${K.msgPh}">${esc(S._srMsg || '')}</textarea></div>
+      <div class="field" style="margin-top:12px"><label>Preferred time (optional)</label><input class="input" id="sr-time" value="${esc(S._srTime || '')}" placeholder="e.g. Sunday morning"></div>
+      <button class="btn btn-primary btn-block btn-lg" style="margin-top:14px" data-x="send">Send request</button>`;
+    const el = sheet(`<div id="srs">${draw()}</div>`);
+    el.addEventListener('input', (e) => { if (e.target.id === 'sr-msg') S._srMsg = e.target.value; if (e.target.id === 'sr-time') S._srTime = e.target.value; });
+    el.addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-x]'); if (!b) return;
+      if (b.dataset.x === 'pet') petId = b.dataset.v;
+      if (b.dataset.x === 'mode') mode = b.dataset.v;
+      if (b.dataset.x === 'send') {
+        if (!(S._srMsg || '').trim()) return toast(`Tell the ${K.label} briefly what you need`);
+        if (await api.call('requestService', { kind, partnerId: v.id, petId, mode, message: S._srMsg, preferred: S._srTime })) { S._srMsg = ''; S._srTime = ''; closeSheet(); toast(`Request sent — the ${K.label} will call you ${K.emoji}`); }
+        return;
+      }
+      el.querySelector('#srs').innerHTML = draw();
+    });
+  }
+  // Pet accessories: every item stocked by sellers the team marked "Show in app"; customers send a buy request.
+  const ACC_EMOJI = { Toys: '🧸', 'Grooming kits': '🧴', 'Customized nameplates': '🏷️', 'Pet beds': '🛏️', 'Collars & leashes': '🦮', Harnesses: '🎽', 'Bowls & feeders': '🥣', 'Clothing & costumes': '👕',
+    'Carriers & crates': '🧳', 'Chews & bones': '🦴', 'Cat scratchers': '🐈', 'Litter & litter boxes': '🪣', 'Shampoo & care': '🧼', 'Training aids': '🎯' };
+  const ACC_REQ = { new: ['Request sent', 'b-mustard'], contacted: ['We contacted you', 'b-info'], booked: ['Order confirmed', 'b-sage'], closed: ['Closed', 'b-line'] };
+  const shopItems = (v) => [...v.specialties, ...String(v.otherItems || '').split(',').map((x) => x.trim()).filter(Boolean)];
+  function accessoryItems() {
+    const by = new Map();
+    (api.db.accessories || []).forEach((v) => shopItems(v).forEach((it) => { if (!by.has(it)) by.set(it, []); if (!by.get(it).includes(v)) by.get(it).push(v); }));
+    const order = Object.keys(ACC_EMOJI);
+    return [...by.entries()].map(([name, sellers]) => ({ name, sellers })).sort((a, b) => ((order.indexOf(a.name) + 1) || 99) - ((order.indexOf(b.name) + 1) || 99) || a.name.localeCompare(b.name));
+  }
+  function Accessories() {
+    const items = accessoryItems(); const reqs = (api.db.serviceRequests || []).filter((r) => r.kind === 'accessory').sort((a, b) => b.createdAt - a.createdAt);
+    return `<div class="week-head" style="padding-bottom:22px"><div class="row between"><a href="#/home" class="row semibold" style="color:var(--sage-deep)">${icons.back} Home</a></div>
+        <div class="eyebrow" style="color:#E8C27E;margin-top:12px">Pet accessories</div><h1>Treat ${esc(pet() ? pet().name : 'your pet')} to something new</h1>
+        <p class="small" style="opacity:.85;margin-top:4px">From FoodPeto's partner sellers. Pick an item and we'll call you to confirm the price and delivery.</p></div>
+      ${reqs.length ? `<div class="section"><div class="section-title"><h2 style="font-size:19px">Your requests</h2></div>${reqs.map((r) => `<div class="card" style="padding:12px 14px;margin-bottom:8px"><div class="row between"><b>${esc(r.item)} × ${r.qty || 1}</b><span class="badge ${ACC_REQ[r.status][1]}">${ACC_REQ[r.status][0]}</span></div><div class="small muted">${esc(r.partnerName)} · for ${esc(r.petName)} · ${fmtDate(r.createdAt)}</div></div>`).join('')}</div>` : ''}
+      <div class="section"><div class="section-title"><h2 style="font-size:19px">Shop by item</h2></div>
+        ${items.length ? `<div class="col" style="gap:10px">${items.map((it) => { const prices = it.sellers.map((v) => v.fee).filter(Boolean); return `<button class="card row" style="padding:12px 14px;gap:12px;text-align:left" data-act="acc-buy" data-item="${esc(it.name)}"><span class="avatar" style="width:48px;height:48px;background:var(--mustard-soft);font-size:24px">${ACC_EMOJI[it.name] || '🛍️'}</span><div class="grow"><b>${esc(it.name)}</b><div class="small muted">${it.sellers.length} seller${it.sellers.length === 1 ? '' : 's'}${prices.length ? ` · items around ${money(Math.min(...prices))}` : ''}</div></div><span class="btn btn-primary btn-sm">Buy</span></button>`; }).join('')}</div>`
+        : `<div class="card empty"><div class="big">🧸</div>Pet accessories are coming soon to your area.</div>`}</div>
+      <p class="tiny faint center" style="padding:0 30px">Accessories are supplied by partner sellers. Prices are typical averages — we'll confirm the final price before you pay.</p>
+      <div class="sign-off" style="font-size:30px">Happy paws. 🐾</div>`;
+  }
+  function accessorySheet(item) {
+    const it = accessoryItems().find((x) => x.name === item); if (!it) return;
+    const c = me(); let petId = (pet() || c.pets[0]).id; let sellerId = it.sellers[0].id; let qty = 1;
+    const draw = () => `<h3 style="font-size:20px">${ACC_EMOJI[item] || '🛍️'} Buy ${esc(item.toLowerCase())}</h3><p class="small muted" style="margin:2px 0 12px">The FoodPeto team will call you on +91 ${esc(c.phone)} to confirm price and delivery.</p>
+      <div class="field"><label>Seller</label><div class="col" style="gap:8px">${it.sellers.map((v) => `<button class="chip ${sellerId === v.id ? 'on' : ''}" style="justify-content:space-between;width:100%" data-x="seller" data-v="${v.id}"><span>${esc(v.name)}${v.area ? ` · ${esc(v.area)}` : ''}</span>${v.fee ? `<span class="small">~${money(v.fee)}</span>` : ''}</button>`).join('')}</div></div>
+      <div class="field" style="margin-top:12px"><label>For</label><div class="pets-row">${c.pets.map((x) => `<button class="pet-chip ${petId === x.id ? 'on' : ''}" data-x="pet" data-v="${x.id}"><span class="pe">${petEmoji(x)}</span>${esc(x.name)}</button>`).join('')}</div></div>
+      <div class="field" style="margin-top:12px"><label>Quantity</label><div class="row" style="gap:12px"><button class="btn btn-ghost btn-sm" data-x="qty" data-v="-1" aria-label="Less">−</button><b style="font-size:18px;min-width:24px;text-align:center">${qty}</b><button class="btn btn-ghost btn-sm" data-x="qty" data-v="1" aria-label="More">+</button></div></div>
+      <div class="field" style="margin-top:12px"><label>Details (optional)</label><textarea class="input" id="acc-msg" placeholder="${item === 'Customized nameplates' ? 'Name to print, colour, shape…' : 'Size, colour, budget…'}">${esc(S._accMsg || '')}</textarea></div>
+      <button class="btn btn-primary btn-block btn-lg" style="margin-top:14px" data-x="send">Send buy request</button>`;
+    const el = sheet(`<div id="accs">${draw()}</div>`);
+    el.addEventListener('input', (e) => { if (e.target.id === 'acc-msg') S._accMsg = e.target.value; });
+    el.addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-x]'); if (!b) return;
+      if (b.dataset.x === 'seller') sellerId = b.dataset.v;
+      if (b.dataset.x === 'pet') petId = b.dataset.v;
+      if (b.dataset.x === 'qty') qty = Math.min(50, Math.max(1, qty + Number(b.dataset.v)));
+      if (b.dataset.x === 'send') {
+        if (await api.call('requestService', { kind: 'accessory', partnerId: sellerId, petId, item, qty, message: S._accMsg || '' })) { S._accMsg = ''; closeSheet(); toast('Buy request sent — we\'ll call you to confirm 🧸'); }
+        return;
+      }
+      el.querySelector('#accs').innerHTML = draw();
+    });
+  }
   function Profile() {
     const c = me(); const db = api.db; const R = ref();
     return `<div class="week-head" style="padding-bottom:22px"><div class="row" style="gap:14px"><span class="avatar" style="width:56px;height:56px;font-size:24px;background:var(--cream-soft);color:var(--pine)">${esc(c.name[0])}</span><div><h1 style="font-size:24px">${esc(c.name)}</h1><div class="small" style="opacity:.85">${esc(c.email || '')}</div><div class="small" style="opacity:.85">+91 ${esc(c.phone)}</div></div></div></div>
@@ -524,6 +625,8 @@
       <div class="section"><div class="card" style="padding:4px 16px">
         <a class="list-row" href="#/refer"><span class="li">🎁</span><div class="grow"><b>Refer & earn</b><div class="small muted">Code ${esc(R.code)} · ${R.available} free meal${R.available === 1 ? '' : 's'} available</div></div>${icons.chev}</a>
         <a class="list-row" href="#/vets"><span class="li">🩺</span><div class="grow"><b>Vet care</b><div class="small muted">Partner vets · member discounts</div></div>${icons.chev}</a>
+        <a class="list-row" href="#/trainers"><span class="li">🦮</span><div class="grow"><b>Pet trainers</b><div class="small muted">Obedience & behaviour · member discounts</div></div>${icons.chev}</a>
+        <a class="list-row" href="#/groomers"><span class="li">✂️</span><div class="grow"><b>Pet groomers</b><div class="small muted">Bath, haircut & spa · member discounts</div></div>${icons.chev}</a>
         <button class="list-row" data-act="pick-addr"><span class="li">${icons.pin}</span><div class="grow"><b>Addresses</b><div class="small muted">${c.addresses.length} saved</div></div>${icons.chev}</button>
         <a class="list-row" href="#/orders"><span class="li">${icons.orders}</span><div class="grow"><b>Your orders</b><div class="small muted">${myOrders().length} orders</div></div>${icons.chev}</a>
         <a class="list-row" href="#/plans"><span class="li">${icons.plans}</span><div class="grow"><b>Meal plans</b><div class="small muted">Manage subscriptions</div></div>${icons.chev}</a>
@@ -556,6 +659,9 @@
       case 'refer': html = Refer(); nav = 'refer'; break;
       case 'profile': html = Profile(); nav = 'profile'; break;
       case 'vets': html = Vets(); break;
+      case 'groomers': html = Services('groomer'); break;
+      case 'trainers': html = Services('trainer'); break;
+      case 'accessories': html = Accessories(); break;
       default: html = Home(); nav = 'home';
     }
     app.className = 'phone-app' + (cartCount() && nav ? ' has-cart' : '');
@@ -673,6 +779,8 @@
     async logout() { await api.auth.logout(); clearCart(); S.login.ref = ''; AuthUI.setMode('login'); location.hash = '#/home'; render(); },
     'change-pw'() { passwordSheet(); },
     'delete-account'() { deleteAccountSheet(); },
+    'acc-buy'(el) { accessorySheet(el.dataset.item); },
+    'svc-req'(el) { const kind = el.dataset.kind; const v = (api.db[SVC[kind].coll] || []).find((x) => x.id === el.dataset.id); if (v) serviceRequestSheet(kind, v); },
     'vet-req'(el) { const v = (api.db.vets || []).find((x) => x.id === el.dataset.id); if (v) vetRequestSheet(v); },
     pet(el) { S.petId = el.dataset.id; lsSet('cust.pet', S.petId); S.ins.allergies = null; render(true); },
     'add-pet'() { petSheet(null); },

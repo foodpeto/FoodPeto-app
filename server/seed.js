@@ -122,6 +122,8 @@ function seed() {
 /** Vet partnership data (also adds the sample partners to databases created before this feature). */
 function ensureVets(st) {
   st.vets = st.vets || []; st.vetRequests = st.vetRequests || [];
+  // groomer, trainer and kitchen-vendor partners (added by staff in the admin console — no samples)
+  st.groomers = st.groomers || []; st.trainers = st.trainers || []; st.kitchens = st.kitchens || []; st.accessories = st.accessories || []; st.serviceRequests = st.serviceRequests || [];
   if (st.meta.vetsSeeded) return; st.meta.vetsSeeded = true;
   const now = Date.now();
   st.vets.push(

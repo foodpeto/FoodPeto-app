@@ -13,9 +13,12 @@
   const NAV = [
     ['Operations', [['dashboard', 'Dashboard', icons.chart], ['orders', 'Live orders', icons.orders, () => live().length], ['riders', 'Delivery partners', icons.bike]]],
     ['Publishing', [['menu', 'Weekly menu', icons.cal, () => { const m = api.menu(FP.addWeeks(FP.weekKey(), 1)); return m && m.status === 'published' ? 0 : '!'; }], ['recipes', 'Recipe library', icons.book], ['offers', 'Offers & banners', icons.gift]]],
-    ['Business', [['referrals', 'Referrals', icons.gift], ['plans', 'Meal plans', icons.plans], ['customers', 'Customers & pets', icons.user], ['vets', 'Vet partners', icons.users, () => (api.db.vetRequests || []).filter((r) => r.status === 'new').length], ['staff', 'Staff & access', icons.users], ['settings', 'Settings', icons.cog]]],
+    ['Business', [['referrals', 'Referrals', icons.gift], ['plans', 'Meal plans', icons.plans], ['customers', 'Customers & pets', icons.user], ['vets', 'Vet partners', icons.users, () => (api.db.vetRequests || []).filter((r) => r.status === 'new').length],
+      ['groomers', 'Pet groomers', icons.users, () => (api.db.serviceRequests || []).filter((r) => r.kind === 'groomer' && r.status === 'new').length],
+      ['trainers', 'Pet trainers', icons.users, () => (api.db.serviceRequests || []).filter((r) => r.kind === 'trainer' && r.status === 'new').length],
+      ['kitchens', 'Kitchen vendors', icons.users], ['accessories', 'Pet accessories', icons.users, () => (api.db.serviceRequests || []).filter((r) => r.kind === 'accessory' && r.status === 'new').length], ['staff', 'Staff & access', icons.users], ['settings', 'Settings', icons.cog]]],
   ];
-  const TITLES = { dashboard: 'Dashboard', orders: 'Live orders', riders: 'Delivery partners', menu: 'Weekly menu publisher', recipes: 'Recipe library', offers: 'Offers & banners', referrals: 'Referral program', plans: 'Meal plans & subscriptions', customers: 'Customers & pets', vets: 'Vet partners', staff: 'Staff & access', settings: 'Settings' };
+  const TITLES = { dashboard: 'Dashboard', orders: 'Live orders', riders: 'Delivery partners', menu: 'Weekly menu publisher', recipes: 'Recipe library', offers: 'Offers & banners', referrals: 'Referral program', plans: 'Meal plans & subscriptions', customers: 'Customers & pets', vets: 'Vet partners', groomers: 'Pet groomers', trainers: 'Pet trainers', kitchens: 'Kitchen vendors', accessories: 'Pet accessories', staff: 'Staff & access', settings: 'Settings' };
   // What each staff role can open (the server enforces the same rules on every action).
   const ROLE_INFO = { owner: 'Everything, including staff accounts', manager: 'Everything except staff accounts', kitchen: 'Orders, partners on duty, weekly menu and recipes' };
   const KITCHEN_PAGES = ['dashboard', 'orders', 'riders', 'menu', 'recipes', 'settings'];
@@ -253,6 +256,113 @@
       if (ok) toast(id ? 'Vet partner updated' : 'Vet partner added 🩺'); return !!ok;
     });
   }
+  // Groomer / trainer / kitchen-vendor partners — same layout as vet partners, with field labels per type.
+  // Keep `specialties` and `modes` in sync with SERVICE_KINDS in server/actions.js.
+  const PARTNER_KINDS = {
+    groomer: { coll: 'groomers', label: 'Groomer', plural: 'groomers', emoji: '✂️', public: true, nameLabel: "Groomer's name", namePh: 'e.g. Priya Sharma', addrLabel: 'Spa / salon address', hoursLabel: 'Working hours',
+      specLabel: 'Services offered', specialties: ['Dogs', 'Cats', 'Bath & blow-dry', 'Haircut & styling', 'Nail trimming', 'Ear cleaning', 'Tick & flea treatment', 'De-shedding', 'Teeth cleaning', 'Paw & pad care'], defSpec: ['Dogs', 'Cats', 'Bath & blow-dry'],
+      modeLabel: 'Grooming at', modes: { spa: '💈 At spa / salon', home: '🏠 Home grooming', van: '🚐 Mobile van' }, feeLabel: 'Grooming fee from (₹)', fee: 800, reqTitle: 'Grooming requests', reqWord: 'grooming session' },
+    trainer: { coll: 'trainers', label: 'Trainer', plural: 'trainers', emoji: '🦮', public: true, nameLabel: "Trainer's name", namePh: 'e.g. Rahul Verma', addrLabel: 'Training center address', hoursLabel: 'Training hours',
+      specLabel: 'Training offered', specialties: ['Dogs', 'Cats', 'Puppy training', 'Basic obedience', 'Leash training', 'Behaviour correction', 'Agility', 'Socialisation', 'Guard & protection', 'Tricks'], defSpec: ['Dogs', 'Puppy training', 'Basic obedience'],
+      modeLabel: 'Session types', modes: { center: '🏟️ At training center', home: '🏠 Home training', online: '📹 Online session' }, feeLabel: 'Fee per session (₹)', fee: 1000, reqTitle: 'Training requests', reqWord: 'training session' },
+    kitchen: { coll: 'kitchens', label: 'Kitchen vendor', plural: 'kitchen vendors', emoji: '🍳', public: false, nameLabel: "Kitchen owner's name", namePh: 'e.g. Sunita Gupta', addrLabel: 'Kitchen address', hoursLabel: 'Kitchen hours',
+      specLabel: 'Can prepare', specialties: ['Non-veg meals', 'Veg meals', 'Egg meals', 'Dog food', 'Cat food', 'Treats & snacks', 'Bulk prep'], defSpec: ['Non-veg meals', 'Veg meals', 'Dog food'],
+      modeLabel: 'Supply', modes: { pickup: '📦 We pick up from kitchen', delivery: '🚚 Vendor delivers to us' }, feeLabel: 'Cost per meal to FoodPeto (₹)', fee: 120 },
+    accessory: { coll: 'accessories', label: 'Accessories vendor', plural: 'accessories vendors', emoji: '🧸', public: false, shop: true, reqTitle: 'Purchase requests', nameLabel: "Seller's name", namePh: 'e.g. Amit Jain', addrLabel: 'Shop / warehouse address', hoursLabel: 'Shop hours',
+      specLabel: 'Items sold', specialties: ['Toys', 'Grooming kits', 'Customized nameplates', 'Pet beds', 'Collars & leashes', 'Harnesses', 'Bowls & feeders', 'Clothing & costumes', 'Carriers & crates', 'Chews & bones', 'Cat scratchers', 'Litter & litter boxes', 'Shampoo & care', 'Training aids'],
+      defSpec: ['Toys', 'Pet beds'], modeLabel: 'Order fulfilment', modes: { pickup: '📦 We pick up from shop', delivery: '🚚 Vendor delivers to us', ship: '📮 Ships direct to customer' }, feeLabel: 'Average item price (₹)', fee: 500 },
+  };
+  function Partners(kind) {
+    const K = PARTNER_KINDS[kind]; const db = api.db; const list = db[K.coll] || [];
+    const reqs = (db.serviceRequests || []).filter((r) => r.kind === kind).sort((a, b) => b.createdAt - a.createdAt);
+    const open = reqs.filter((r) => r.status === 'new').length; const month = reqs.filter((r) => Date.now() - r.createdAt < 30 * 864e5);
+    const kpi = (l, v, d) => `<div class="card kpi"><div class="l">${l}</div><div class="v">${v}</div><div class="d" style="color:var(--pine)">${d}</div></div>`;
+    const expiring = (v) => v.contractEnd && (new Date(v.contractEnd) - Date.now()) < 30 * 864e5;
+    const active = list.filter((v) => v.status === 'active');
+    const intro = K.public
+      ? `${K.emoji} <span>Partner ${K.plural} appear in the customer app under <b>Account → Pet ${K.plural}</b>. Pet parents see the services, fee and FoodPeto discount and can request a ${K.reqWord} — requests land here for your team to follow up.</span>`
+      : kind === 'accessory' ? `${K.emoji} <span>Items from sellers marked <b>Show in app</b> appear in the customer app under <b>Home → Buy pet accessories</b>. Customers see the shop name, area, items and average price — never the seller's phone, GSTIN or your commission. Buy requests land here for your team to arrange.</span>`
+      : `${K.emoji} <span>Kitchen vendors are private to your team — customers never see them. Keep their capacity, cost and FSSAI licence here so you can plan extra cooking.</span>`;
+    const kpis = K.public
+      ? kpi(`Active ${K.plural}`, active.length, `${active.filter((v) => v.visible).length} shown to customers`) + kpi('New requests', open, 'waiting for a call back') + kpi('Requests (30 days)', month.length, `${month.filter((r) => r.status === 'booked').length} booked`) + kpi('Avg customer discount', list.length ? Math.round(list.reduce((a, v) => a + v.discountPct, 0) / list.length) + '%' : '—', 'on their fees')
+      : kind === 'accessory' ? kpi('Active sellers', active.length, `${active.filter((v) => v.visible).length} shown to customers`) + kpi('New requests', open, 'waiting for a call back') + kpi('Requests (30 days)', month.length, `${month.filter((r) => r.status === 'booked').length} confirmed`) + kpi('Item categories', new Set(active.flatMap((v) => v.specialties)).size, `of ${K.specialties.length} covered`)
+      : kpi('Active vendors', active.length, `${list.length - active.length} paused`) + kpi('Daily capacity', active.reduce((a, v) => a + (v.capacity || 0), 0), 'meals a day (active vendors)') + kpi('Avg cost per meal', list.length ? money(Math.round(list.reduce((a, v) => a + v.fee, 0) / list.length)) : '—', 'charged to FoodPeto') + kpi('Contracts ending', list.filter(expiring).length, 'in the next 30 days');
+    const reqTable = !K.public && !K.shop ? '' : `<div class="card panel" style="margin-top:16px"><div class="row between"><h3>${K.reqTitle}</h3><span class="small muted">Call the pet parent, then update the status</span></div>
+        <div class="tbl-wrap"><table class="table"><thead><tr><th>Pet parent</th><th>Pet</th><th>${K.shop ? 'Seller' : K.label}</th><th>${K.shop ? 'Item' : 'Where'}</th><th>Message</th><th>Requested</th><th>Status</th></tr></thead><tbody>
+        ${reqs.map((r) => `<tr><td><b>${esc(r.customerName)}</b><div class="tiny muted"><a class="link" href="tel:+91${esc(r.phone)}">+91 ${esc(r.phone)}</a></div></td><td>${r.petSpecies === 'cat' ? '🐱' : '🐶'} ${esc(r.petName)}<div class="tiny muted">${esc(r.petBreed || '')}</div></td>
+          <td class="small"><b>${esc(r.partnerName)}</b></td><td class="small">${K.shop ? `<b>${esc(r.item || '')}</b> × ${r.qty || 1}` : K.modes[r.mode] || esc(r.mode)}${r.preferred ? `<div class="tiny muted">${esc(r.preferred)}</div>` : ''}</td>
+          <td class="small" style="max-width:260px">${esc(r.message) || '<span class="muted">—</span>'}</td><td class="small muted">${timeAgo(r.createdAt)}</td>
+          <td><select class="input" style="padding:6px 8px;width:auto" data-onchange="svc-req" data-id="${r.id}" aria-label="Status">${Object.entries(REQ_STATUS).map(([k, [l]]) => `<option value="${k}" ${r.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select></td></tr>`).join('') || '<tr><td colspan="7" class="muted">No requests yet.</td></tr>'}
+        </tbody></table></div></div>`;
+    const badge = (v) => (v.status !== 'active' ? ['Paused', 'b-mustard'] : !K.public && !K.shop ? ['Active', 'b-sage'] : v.visible ? ['Live', 'b-sage'] : ['Hidden', 'b-line']);
+    return `<div class="alert ok" style="margin-bottom:16px">${intro}</div>
+      <div class="kpis">${kpis}</div>${reqTable}
+      <div class="toolbar" style="margin-top:22px"><h3 style="margin:0">Partner ${K.plural}</h3><span class="grow"></span><button class="btn btn-primary" data-act="new-partner" data-kind="${kind}">${icons.plus} Add ${K.label.toLowerCase()}</button></div>
+      <div class="grid3">${list.map((v) => `<div class="card rider-card" style="${v.status === 'paused' ? 'opacity:.6' : ''}">
+        <div class="row"><span class="avatar" style="background:var(--sage);color:var(--pine)">${K.emoji}</span><div class="grow"><b>${esc(v.name)}</b><div class="small muted">${kind === 'kitchen' && v.kitchenName ? esc(v.kitchenName) + ' · ' : ''}${kind === 'accessory' && v.shopName ? esc(v.shopName) + ' · ' : ''}${v.experienceYears} yr${v.experienceYears === 1 ? '' : 's'} experience</div></div>
+          <span class="badge ${badge(v)[1]}">${badge(v)[0]}</span></div>
+        <div class="row wrap" style="gap:4px;margin-top:8px">${v.specialties.map((s) => `<span class="badge b-line">${esc(s)}</span>`).join('')}</div>
+        <div class="divider"></div>
+        <div class="kv"><span class="muted">Area</span><span>${esc(v.area || '—')}</span></div>
+        <div class="kv"><span class="muted">Phone</span><a class="link" href="tel:+91${esc(v.phone)}">+91 ${esc(v.phone)}</a></div>
+        <div class="kv"><span class="muted">${K.modeLabel}</span><span class="small">${v.modes.map((m) => K.modes[m]).join(' · ')}</span></div>
+        ${K.public ? `<div class="kv"><span class="muted">Fee · customer discount</span><b>${money(v.fee)} · ${v.discountPct}% off</b></div>
+        <div class="kv"><span class="muted">FoodPeto commission</span><b>${v.commissionPct}%</b></div>
+        <div class="kv"><span class="muted">Requests</span><span>${reqs.filter((r) => r.partnerId === v.id).length} total · ${reqs.filter((r) => r.partnerId === v.id && r.status === 'booked').length} booked</span></div>`
+        : kind === 'accessory' ? `${v.otherItems ? `<div class="kv"><span class="muted">Also sells</span><span class="small">${esc(v.otherItems)}</span></div>` : ''}
+        <div class="kv"><span class="muted">Avg price · min order</span><b>${money(v.fee)} · ${v.minOrder ? money(v.minOrder) : 'none'}</b></div>
+        <div class="kv"><span class="muted">FoodPeto commission</span><b>${v.commissionPct}%</b></div>
+        <div class="kv"><span class="muted">GSTIN</span><span class="small">${esc(v.gstin || '—')}</span></div>
+        <div class="kv"><span class="muted">Buy requests</span><span>${reqs.filter((r) => r.partnerId === v.id).length} total · ${reqs.filter((r) => r.partnerId === v.id && r.status === 'booked').length} confirmed</span></div>`
+        : `<div class="kv"><span class="muted">Cost per meal · capacity</span><b>${money(v.fee)} · ${v.capacity || 0}/day</b></div>
+        <div class="kv"><span class="muted">FSSAI licence</span><span class="small">${esc(v.fssai || '—')}</span></div>`}
+        <div class="kv"><span class="muted">Contract</span><span class="small ${expiring(v) ? '' : 'muted'}" style="${expiring(v) ? 'color:var(--danger);font-weight:800' : ''}">${esc(v.partnerSince || '?')} → ${esc(v.contractEnd || 'open')}${expiring(v) ? ' · renew soon' : ''}</span></div>
+        ${v.notes ? `<div class="tiny muted" style="margin-top:6px">📝 ${esc(v.notes)}</div>` : ''}
+        <div class="row wrap" style="margin-top:10px"><button class="btn btn-ghost btn-sm" data-act="edit-partner" data-kind="${kind}" data-id="${v.id}">${icons.edit} Edit</button>
+          ${K.public || K.shop ? `<button class="btn btn-ghost btn-sm" data-act="partner-toggle" data-kind="${kind}" data-id="${v.id}" data-k="visible">${v.visible ? 'Hide from app' : 'Show in app'}</button>` : ''}
+          <button class="btn btn-ghost btn-sm" data-act="partner-toggle" data-kind="${kind}" data-id="${v.id}" data-k="status">${v.status === 'active' ? 'Pause' : 'Activate'}</button>
+          <button class="btn btn-ghost btn-sm" data-act="del-partner" data-kind="${kind}" data-id="${v.id}" data-name="${esc(v.name)}" aria-label="Remove ${esc(v.name)}">${icons.trash}</button></div></div>`).join('') || `<div class="empty">No ${K.plural} yet — add your first one.</div>`}</div>`;
+  }
+  function partnerModal(kind, id) {
+    const K = PARTNER_KINDS[kind];
+    const v = (api.db[K.coll] || []).find((x) => x.id === id) || { id: '', name: '', experienceYears: '', phone: '', email: '', area: '', address: '', hours: '', specialties: K.defSpec, modes: [Object.keys(K.modes)[0]], fee: K.fee, discountPct: 10, commissionPct: 10,
+      kitchenName: '', fssai: '', capacity: 50, shopName: '', gstin: '', otherItems: '', minOrder: 0, partnerSince: new Date().toISOString().slice(0, 10), contractEnd: '', notes: '', status: 'active', visible: true };
+    const pricing = K.public
+      ? `<div class="field"><label>${K.feeLabel}</label><input class="input" type="number" min="0" name="fee" value="${v.fee}"></div>
+      <div class="field"><label>Discount for FoodPeto customers (%)</label><input class="input" type="number" min="0" max="100" name="discountPct" value="${v.discountPct}"></div>
+      <div class="field"><label>FoodPeto commission (%)</label><input class="input" type="number" min="0" max="100" name="commissionPct" value="${v.commissionPct}"><span class="tiny muted">Private — never shown to customers</span></div>`
+      : kind === 'accessory' ? `<div class="field"><label>${K.feeLabel}</label><input class="input" type="number" min="0" name="fee" value="${v.fee}"></div>
+      <div class="field"><label>Minimum order value (₹)</label><input class="input" type="number" min="0" name="minOrder" value="${v.minOrder || 0}"></div>
+      <div class="field"><label>FoodPeto commission on sales (%)</label><input class="input" type="number" min="0" max="100" name="commissionPct" value="${v.commissionPct}"></div>
+      <div class="field"><label>GST number (GSTIN)</label><input class="input" name="gstin" value="${esc(v.gstin || '')}" maxlength="15" placeholder="15-character GSTIN" style="text-transform:uppercase"></div>`
+      : `<div class="field"><label>${K.feeLabel}</label><input class="input" type="number" min="0" name="fee" value="${v.fee}"></div>
+      <div class="field"><label>Daily capacity (meals)</label><input class="input" type="number" min="0" name="capacity" value="${v.capacity || 0}"></div>
+      <div class="field"><label>FSSAI licence no.</label><input class="input" name="fssai" value="${esc(v.fssai || '')}" maxlength="20" inputmode="numeric" placeholder="14-digit number"></div>`;
+    formModal(`<h2 style="font-size:24px;margin-bottom:14px">${id ? 'Edit' : 'Add'} ${K.label.toLowerCase()}${K.public ? ' partner' : ''}</h2><div class="form-grid">
+      <div class="field"><label>${K.nameLabel} *</label><input class="input" name="name" value="${esc(v.name)}" required autofocus placeholder="${K.namePh}"></div>
+      <div class="field"><label>Years of experience *</label><input class="input" type="number" min="0" max="80" name="experienceYears" value="${esc(String(v.experienceYears))}" required placeholder="e.g. 5"></div>
+      ${kind === 'kitchen' ? `<div class="field full"><label>Kitchen name</label><input class="input" name="kitchenName" value="${esc(v.kitchenName || '')}" placeholder="e.g. Sunita's Home Kitchen"></div>` : ''}
+      ${kind === 'accessory' ? `<div class="field full"><label>Shop / brand name</label><input class="input" name="shopName" value="${esc(v.shopName || '')}" placeholder="e.g. Paws & Bows Pet Store"></div>` : ''}
+      <div class="field"><label>Mobile *</label><input class="input" name="phone" value="${esc(v.phone)}" inputmode="numeric" maxlength="10" required></div>
+      <div class="field"><label>Email</label><input class="input" type="email" name="email" value="${esc(v.email)}"></div>
+      <div class="field"><label>Area</label><input class="input" name="area" value="${esc(v.area)}" placeholder="e.g. Malviya Nagar"></div>
+      <div class="field"><label>${K.hoursLabel}</label><input class="input" name="hours" value="${esc(v.hours)}" placeholder="e.g. Mon–Sat · 10 AM – 8 PM"></div>
+      <div class="field full"><label>${K.addrLabel}</label><input class="input" name="address" value="${esc(v.address)}"></div>
+      <div class="field full"><label>${K.specLabel}</label><div class="row wrap">${K.specialties.map((s) => `<label class="chip"><input type="checkbox" name="sp" value="${esc(s)}" ${v.specialties.includes(s) ? 'checked' : ''}> ${esc(s)}</label>`).join('')}</div></div>
+      ${kind === 'accessory' ? `<div class="field full"><label>Other items</label><input class="input" name="otherItems" value="${esc(v.otherItems || '')}" placeholder="Anything not listed above, e.g. raincoats, GPS tags, aquarium supplies"></div>` : ''}
+      <div class="field full"><label>${K.modeLabel}</label><div class="row wrap">${Object.entries(K.modes).map(([k, l]) => `<label class="chip"><input type="checkbox" name="md" value="${k}" ${v.modes.includes(k) ? 'checked' : ''}> ${l}</label>`).join('')}</div></div>
+      ${pricing}
+      <div class="field"><label>Status</label><select class="input" name="status"><option value="active" ${v.status === 'active' ? 'selected' : ''}>Active</option><option value="paused" ${v.status === 'paused' ? 'selected' : ''}>Paused</option></select></div>
+      <div class="field"><label>Partner since</label><input class="input" type="date" name="partnerSince" value="${esc(v.partnerSince)}"></div>
+      <div class="field"><label>Contract ends</label><input class="input" type="date" name="contractEnd" value="${esc(v.contractEnd)}"></div>
+      ${K.public || K.shop ? `<div class="field full"><label class="row" style="gap:8px"><input type="checkbox" name="visible" ${v.visible ? 'checked' : ''}> Show this ${K.label.toLowerCase()} to customers in the app</label></div>` : ''}
+      <div class="field full"><label>Internal notes</label><textarea class="input" name="notes" placeholder="Agreement terms, contact person… (staff only)">${esc(v.notes)}</textarea></div></div>`,
+    async (f) => {
+      const d = Object.fromEntries(f);
+      const ok = await api.call('savePartner', kind, { ...d, id: v.id, specialties: f.getAll('sp'), modes: f.getAll('md'), visible: f.get('visible') === 'on' });
+      if (ok) toast(`${K.label} ${id ? 'updated' : 'added'} ${K.emoji}`); return !!ok;
+    });
+  }
   function Staff() {
     const db = api.db; const meId = api.session.staffId;
     return `<div class="toolbar"><span class="small muted">Everyone who uses this console gets their own login. New staff receive a temporary password and choose their own when they first sign in.</span><span class="grow"></span><button class="btn btn-primary" data-act="new-staff">${icons.plus} Add staff</button></div>
@@ -414,7 +524,7 @@
     if (!S.seen) S.seen = new Set(api.db.orders.map((o) => o.id));
     let { name, arg } = route(); if (!canSee(name)) name = 'dashboard';
     const y = window.scrollY; const focused = document.activeElement && document.activeElement.id;
-    const pages = { dashboard: Dashboard, orders: Orders, riders: Riders, menu: () => Menu(arg), recipes: Recipes, offers: Offers, referrals: Referrals, plans: Plans, customers: Customers, vets: Vets, staff: Staff, settings: Settings };
+    const pages = { dashboard: Dashboard, orders: Orders, riders: Riders, menu: () => Menu(arg), recipes: Recipes, offers: Offers, referrals: Referrals, plans: Plans, customers: Customers, vets: Vets, groomers: () => Partners('groomer'), trainers: () => Partners('trainer'), kitchens: () => Partners('kitchen'), accessories: () => Partners('accessory'), staff: Staff, settings: Settings };
     const st = api.db.settings; const pendingApps = api.db.riders.filter((r) => r.status === 'pending').length;
     app.innerHTML = `<div class="shell"><aside class="side">${UI.logo('Admin')}
       ${NAV.map(([g, items]) => { const vis = items.filter(([id]) => canSee(id)); return vis.length ? `<div class="grp">${g}</div>${vis.map(([id, l, ic, cnt]) => { const c = id === 'riders' ? pendingApps : cnt && cnt(); return `<a href="#/${id}" class="${name === id ? 'on' : ''}">${ic}${l}${c ? `<span class="cnt">${c}</span>` : ''}</a>`; }).join('')}` : ''; }).join('')}
@@ -469,6 +579,14 @@
     'new-vet'() { vetModal(null); },
     'edit-vet'(el) { vetModal(el.dataset.id); },
     async 'vet-toggle'(el) { const v = api.db.vets.find((x) => x.id === el.dataset.id); const patch = el.dataset.k === 'visible' ? { visible: !v.visible } : { status: v.status === 'active' ? 'paused' : 'active' }; if (await api.call('saveVet', { ...v, ...patch })) toast(el.dataset.k === 'visible' ? (patch.visible ? 'Now shown to customers' : 'Hidden from customers') : (patch.status === 'active' ? 'Vet partner activated' : 'Vet partner paused')); },
+    'new-partner'(el) { partnerModal(el.dataset.kind, null); },
+    'edit-partner'(el) { partnerModal(el.dataset.kind, el.dataset.id); },
+    async 'partner-toggle'(el) {
+      const K = PARTNER_KINDS[el.dataset.kind]; const v = (api.db[K.coll] || []).find((x) => x.id === el.dataset.id); if (!v) return;
+      const patch = el.dataset.k === 'visible' ? { visible: !v.visible } : { status: v.status === 'active' ? 'paused' : 'active' };
+      if (await api.call('savePartner', el.dataset.kind, { ...v, ...patch })) toast(el.dataset.k === 'visible' ? (patch.visible ? 'Now shown to customers' : 'Hidden from customers') : `${K.label} ${patch.status === 'active' ? 'activated' : 'paused'}`);
+    },
+    async 'del-partner'(el) { if (confirm(`Remove ${el.dataset.name} as a partner?`) && await api.call('deletePartner', el.dataset.kind, el.dataset.id)) toast(`${PARTNER_KINDS[el.dataset.kind].label} removed`); },
     async 'del-vet'(el) { if (confirm(`Remove ${el.dataset.name} as a partner?`) && await api.call('deleteVet', el.dataset.id)) toast('Vet partner removed'); },
     async 'rider-status'(el) {
       const r = api.rider(el.dataset.id); const v = el.dataset.v; let reason = '';
@@ -495,6 +613,7 @@
     if (k === 'plan-price' && await api.call('updatePlan', t.dataset.id, { prices: { [t.dataset.diet]: { [t.dataset.size]: +t.value } } })) toast('Plan updated');
     if (k === 'plan' && await api.call('updatePlan', t.dataset.id, { [t.dataset.k]: +t.value })) toast('Plan updated');
     if (k === 'vet-req' && await api.call('setVetRequestStatus', t.dataset.id, t.value)) toast('Request updated');
+    if (k === 'svc-req' && await api.call('setServiceRequestStatus', t.dataset.id, t.value)) toast('Request updated');
     if (k === 'staff-role') { if (await api.call('updateStaff', t.dataset.id, { role: t.value })) toast('Role updated'); else render(true); }
   });
   document.body.addEventListener('input', (e) => {
