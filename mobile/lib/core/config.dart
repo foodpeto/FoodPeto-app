@@ -32,6 +32,10 @@ class AppConfig {
   /// Public "Account deletion terms" page, linked from the delete account sheet.
   static const accountDeletionUrl = '$productionServer/delete-account/';
 
+  /// Legal pages on the public website, linked from the sign-up form.
+  static const termsUrl = 'https://foodpeto.com/terms-of-service/';
+  static const privacyUrl = 'https://foodpeto.com/privacy-policy/';
+
   /// Same normalisation as the old shell's setServer(): trim, add http://, drop trailing slashes.
   static String normalizeServer(String url) {
     var u = url.trim();

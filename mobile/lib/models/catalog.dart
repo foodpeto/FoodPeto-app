@@ -3,18 +3,29 @@ import 'json.dart';
 
 class Settings {
   const Settings({this.city = 'Jaipur', this.deliveryFee = 0, this.freeAbove = 0, this.packing = 0, this.gstPct = 0,
-      this.kitchenOpen = true, this.phone = '', this.kitchen = '', this.cutoff = '', this.referralsPerReward = 5, this.freeMealCap = 300});
+      this.kitchenOpen = true, this.phone = '', this.kitchen = '', this.cutoff = '', this.referralsPerReward = 5, this.freeMealCap = 300, this.rescueContacts = const []});
   final String city, phone, kitchen, cutoff;
   final int deliveryFee, freeAbove, packing, referralsPerReward, freeMealCap;
   final num gstPct;
   final bool kitchenOpen;
+  /// Pet helpline: rescue groups shown on the helpline screen (editable in the admin console).
+  final List<RescueContact> rescueContacts;
 
   factory Settings.fromJson(Json j) => Settings(
         city: jStr(j['city'], 'Jaipur'), deliveryFee: jInt(j['deliveryFee']), freeAbove: jInt(j['freeAbove']),
         packing: jInt(j['packing']), gstPct: j['gstPct'] is num ? j['gstPct'] as num : 0, kitchenOpen: jBool(j['kitchenOpen']),
         phone: jStr(j['phone']), kitchen: jStr(j['kitchen']), cutoff: jStr(j['cutoff']),
         referralsPerReward: jInt(j['referralsPerReward'], 5), freeMealCap: jInt(j['freeMealCap']),
+        rescueContacts: jList(j['rescueContacts']).map(RescueContact.fromJson).toList(),
       );
+}
+
+class RescueContact {
+  const RescueContact({required this.name, required this.phone, this.whatsapp = false});
+  final String name, phone;
+  /// Takes WhatsApp calls only — open the chat instead of dialling.
+  final bool whatsapp;
+  factory RescueContact.fromJson(Json j) => RescueContact(name: jStr(j['name']), phone: jStr(j['phone']), whatsapp: jBool(j['whatsapp']));
 }
 
 class Recipe {

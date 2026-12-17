@@ -1,7 +1,9 @@
 // HTTP API: email/password auth, role-filtered state, actions (RPC) and live events (SSE).
 const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
 const { openStore, loadState, makeSaver } = require('./db');
-const { ACTIONS, signupCustomer, applyRider } = require('./actions');
+const { ACTIONS, signupCustomer, applyRider, isLiveLost, PHOTO_RX } = require('./actions');
 const { seed, ensureDemoAccounts, ensureVets } = require('./seed');
 const { applyWinterMenu } = require('./winter-menu');
 const P = require('./passwords');
@@ -10,10 +12,17 @@ const SESSION_TTL = 30 * 864e5;
 const RESET_TTL = 15 * 6e4;
 const LOCK_AFTER = 8; const LOCK_FOR = 15 * 6e4;
 const err = (msg, status = 400) => Object.assign(new Error(msg), { status });
+const MAX_PHOTO = 600 * 1024; // phones shrink photos to ~150 KB before upload
+const UPLOADS_PER_HOUR = 30;
+/** What anyone signed in may see of a missing-pet report — never the owner's phone or name. */
+const publicLost = ({ id, petName, species, description, lastSeen, area, lastSeenAt, photo, createdAt, sightings }) => ({ id, petName, species, description, lastSeen, area, lastSeenAt, photo, createdAt, sightings: sightings || 0 });
+const ownSighting = ({ phone, reporterId, ...s }) => s;
 
 function createApi({ dataDir, emailMode = 'dev', ownerEmail, ownerPassword }) {
   const store = openStore(dataDir);
   const save = makeSaver(store);
+  const photoDir = path.join(dataDir, 'photos'); fs.mkdirSync(photoDir, { recursive: true });
+  const uploadHits = new Map();
   let state = loadState(store) || seed();
   ensureDemoAccounts(state);
   ensureVets(state);
@@ -178,9 +187,12 @@ function createApi({ dataDir, emailMode = 'dev', ownerEmail, ownerPassword }) {
           d.subscriptions.forEach((s) => { if (s.customerId === sess.sub && s.status !== 'cancelled') s.status = 'cancelled'; });
           d.orders.forEach((o) => { if (o.customerId === sess.sub) { o.customerName = 'Deleted user'; o.phone = ''; if (o.address) o.address.line = ''; } });
           [...d.vetRequests, ...d.serviceRequests].forEach((r) => { if (r.customerId === sess.sub) Object.assign(r, { customerName: 'Deleted user', phone: '', email: '' }); });
+          d.petSightings.forEach((s) => { if (s.reporterId === sess.sub && s.reporterRole === 'customer') Object.assign(s, { reporterName: 'Deleted user', phone: '' }); });
+          d.lostPets.forEach((r) => { if (r.customerId === sess.sub) Object.assign(r, { ownerName: 'Deleted user', phone: '', status: r.status === 'open' ? 'closed' : r.status }); });
         } else {
           if (d.orders.some((o) => o.riderId === sess.sub && ACTIVE.includes(o.status))) throw err('Finish your current delivery first');
           const r = d.riders.find((x) => x.id === sess.sub);
+          d.petSightings.forEach((s) => { if (s.reporterId === sess.sub && s.reporterRole === 'rider') Object.assign(s, { reporterName: 'Deleted partner', phone: '' }); });
           if (r) Object.assign(r, { name: 'Deleted partner', phone: '', email: '', licence: '', vehicle: '', online: false, status: 'deleted', deletedAt: Date.now() });
         }
         d.accounts = d.accounts.filter((a) => !(a.role === sess.role && a.sub === sess.sub));
@@ -223,8 +235,11 @@ function createApi({ dataDir, emailMode = 'dev', ownerEmail, ownerPassword }) {
         vetRequests: state.vetRequests.filter((r) => r.customerId === c.id),
         ...Object.fromEntries(['groomers', 'trainers'].map((k) => [k, state[k].filter((v) => v.status === 'active' && v.visible).map(({ id, kind, name, experienceYears, phone, area, address, specialties, modes, fee, discountPct, hours }) => ({ id, kind, name, experienceYears, phone, area, address, specialties, modes, fee, discountPct, hours }))])),
         // accessories sellers: only what a shopper needs — no phone, GSTIN or commercial terms
-        accessories: state.accessories.filter((v) => v.status === 'active' && v.visible).map(({ id, kind, name, shopName, area, specialties, otherItems, fee }) => ({ id, kind, name: shopName || name, area, specialties, otherItems: otherItems || '', fee })),
+        accessories: state.accessories.filter((v) => v.status === 'active' && v.visible).map(({ id, kind, name, shopName, area, specialties, otherItems, fee, prices }) => ({ id, kind, name: shopName || name, area, specialties, otherItems: otherItems || '', fee, prices: prices || {} })),
         serviceRequests: state.serviceRequests.filter((r) => r.customerId === c.id),
+        // missing pets: every live report (public fields), plus the customer's own reports with their status
+        lostPets: state.lostPets.filter((p) => isLiveLost(p) || p.customerId === c.id).map((p) => (p.customerId === c.id ? { ...publicLost(p), mine: true, status: isLiveLost(p) ? 'open' : p.status !== 'open' ? p.status : p.hidden ? 'hidden' : 'expired', alerted: p.alertedRiders || 0 } : publicLost(p))),
+        petSightings: state.petSightings.filter((s) => s.reporterId === c.id && s.reporterRole === 'customer').map(ownSighting),
         riders: state.riders.filter((x) => riderIds.has(x.id)).map(({ id, name, rating, vehicle, phone }) => ({ id, name, rating, vehicle, phone })),
         referral: { code: c.referralCode, per, qualified, pending: friends.length - qualified, towardNext: qualified % per, earned: r.earned, used: r.used, available: Math.max(0, r.earned - r.used),
           friends: friends.map((x) => ({ name: x.name.split(' ')[0] + ' ' + (x.name.split(' ')[1] || '').slice(0, 1) + '.', joined: x.joined, qualified: x.referralQualified })) } };
@@ -235,7 +250,9 @@ function createApi({ dataDir, emailMode = 'dev', ownerEmail, ownerPassword }) {
       const mine = state.orders.filter((o) => o.riderId === sess.sub).map(({ otp, otpTries, ...o }) => o);
       const offers = !approved ? [] : state.orders.filter((o) => !o.riderId && ['cooking', 'ready'].includes(o.status) && !(o.declinedBy || []).includes(sess.sub))
         .map((o) => ({ id: o.id, status: o.status, createdAt: o.createdAt, address: { area: o.address.area, km: o.address.km }, items: o.items, slot: o.slot, payment: o.payment, total: o.total, riderPay: o.riderPay, tip: o.tip, timeline: o.timeline, riderId: null }));
-      return { ...base, recipes: [], banners: [], plans: [], coupons: [], riders: me ? [me] : [], orders: [...mine, ...offers] };
+      const lostPets = !approved ? [] : state.lostPets.filter((p) => isLiveLost(p)).map((p) => ({ ...publicLost(p), near: !me.area || p.area === me.area }));
+      const petSightings = state.petSightings.filter((s) => s.reporterId === sess.sub && s.reporterRole === 'rider').map(ownSighting);
+      return { ...base, recipes: [], banners: [], plans: [], coupons: [], riders: me ? [me] : [], orders: [...mine, ...offers], lostPets, petSightings };
     }
     return base;
   }
@@ -251,6 +268,35 @@ function createApi({ dataDir, emailMode = 'dev', ownerEmail, ownerPassword }) {
   }
   const send = (res, status, body) => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(body)); };
 
+  // ---------- photos (pet helpline) ----------
+  // Stored as files in DATA_DIR/photos with random names; served without auth (an <img> can't send a token),
+  // so a photo is only reachable by someone who was given its link.
+  function savePhoto(sess, { data } = {}) {
+    if (!sess || !['customer', 'rider'].includes(sess.role)) throw err('Please log in again', 401);
+    if (sess.mustChange) throw err('Please set a new password first', 403);
+    const hits = (uploadHits.get(sess.sub) || []).filter((t) => Date.now() - t < 3600e3);
+    if (hits.length >= UPLOADS_PER_HOUR) throw err('Too many photos — try again in a while', 429);
+    const m = /^(?:data:image\/(?:jpeg|jpg|png);base64,)?([A-Za-z0-9+/=]+)$/.exec(typeof data === 'string' ? data : '');
+    if (!m) throw err('Choose a JPG or PNG photo');
+    const buf = Buffer.from(m[1], 'base64');
+    if (buf.length > MAX_PHOTO) throw err('That photo is too large — try another one');
+    const ext = buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff ? 'jpg' : buf.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) ? 'png' : null;
+    if (!ext) throw err('Choose a JPG or PNG photo');
+    const name = `${crypto.randomBytes(12).toString('hex')}.${ext}`;
+    fs.writeFileSync(path.join(photoDir, name), buf);
+    hits.push(Date.now()); uploadHits.set(sess.sub, hits);
+    return { photo: name };
+  }
+  function servePhoto(res, name) {
+    if (!PHOTO_RX.test(name)) { res.writeHead(404); return res.end(); }
+    const file = path.join(photoDir, name);
+    fs.stat(file, (e, st) => {
+      if (e || !st.isFile()) { res.writeHead(404); return res.end(); }
+      res.writeHead(200, { 'Content-Type': name.endsWith('.png') ? 'image/png' : 'image/jpeg', 'Content-Length': st.size, 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff' });
+      fs.createReadStream(file).pipe(res);
+    });
+  }
+
   async function handle(req, res, pathname) {
     try {
       const sess = sessionOf(req);
@@ -260,6 +306,7 @@ function createApi({ dataDir, emailMode = 'dev', ownerEmail, ownerPassword }) {
         res.write(`retry: 2000\ndata: ${state.meta.rev}\n\n`); clients.add(res); req.on('close', () => clients.delete(res)); return;
       }
       if (pathname === '/api/state' && req.method === 'GET') return send(res, 200, snapshot(sess));
+      if (pathname.startsWith('/api/photo/') && req.method === 'GET') return servePhoto(res, pathname.slice('/api/photo/'.length));
       if (req.method !== 'POST') return send(res, 405, { error: 'Method not allowed' });
       const body = await readJson(req);
       const ip = req.socket.remoteAddress || '';
@@ -270,6 +317,7 @@ function createApi({ dataDir, emailMode = 'dev', ownerEmail, ownerPassword }) {
       if (pathname === '/api/auth/password') return send(res, 200, auth.changePassword(sess, body));
       if (pathname === '/api/auth/delete') return send(res, 200, auth.deleteAccount(sess, body));
       if (pathname === '/api/auth/logout') return send(res, 200, auth.logout(sess));
+      if (pathname === '/api/upload') return send(res, 200, savePhoto(sess, body));
       if (pathname === '/api/rpc') {
         if (!sess) return send(res, 401, { error: 'Please log in again' });
         if (sess.mustChange) return send(res, 403, { error: 'Please set a new password first' });

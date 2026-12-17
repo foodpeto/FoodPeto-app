@@ -32,6 +32,15 @@ const kindOf = (k) => SERVICE_KINDS[k] || fail('Unknown partner type');
 /** Everything an accessories seller stocks: the ticked items plus the comma-separated "Other items". */
 const shopItems = (v) => [...(v.specialties || []), ...String(v.otherItems || '').split(',').map((x) => x.trim()).filter(Boolean)];
 
+// Pet helpline: customers report a missing pet; customers and riders report sightings. Reports are public
+// (minus the owner's phone) for 14 days or until found. "Nearby" riders = approved riders whose area matches (or who have no area set).
+const LOST_SPECIES = ['dog', 'cat', 'other'];
+const LOST_OPEN_DAYS = 14;
+const PHOTO_RX = /^[a-f0-9]{24}\.(jpg|png)$/;
+const photoOf = (v) => { const s = str(v, 40); return !s ? '' : PHOTO_RX.test(s) ? s : fail('That photo didn\'t upload — try adding it again'); };
+const isLiveLost = (p, now = Date.now()) => p.status === 'open' && !p.hidden && now - p.createdAt < LOST_OPEN_DAYS * 864e5;
+const ridersOnDutyIn = (st, area) => st.riders.filter((r) => (r.status || 'approved') === 'approved' && r.online && (!r.area || r.area === area)); // no area set = covers all areas
+
 const findOrder = (st, id) => st.orders.find((o) => o.id === id) || fail('Order not found', 404);
 const me = (st, ctx) => st.customers.find((c) => c.id === ctx.sub) || fail('Please complete sign-up first', 403);
 const meRider = (st, ctx) => {
@@ -192,13 +201,44 @@ const customer = {
     const pet = c.pets.find((x) => x.id === p.petId) || fail('Choose which pet this is for');
     const mode = K.shop ? '' : K.modes.includes(p.mode) && sp.modes.includes(p.mode) ? p.mode : sp.modes[0];
     if (st.serviceRequests.filter((r) => r.customerId === c.id && r.kind === p.kind && r.status === 'new').length >= (K.shop ? 5 : 3)) fail(`You already have open requests — the ${who} will contact you soon`);
-    const extra = !K.shop ? {} : { item: shopItems(sp).find((x) => x === str(p.item, 60)) || fail('Choose an item this seller stocks'), qty: Math.round(num(p.qty, 1, 50, 1)) };
+    const item = K.shop && (shopItems(sp).find((x) => x === str(p.item, 60)) || fail('Choose an item this seller stocks'));
+    const extra = !K.shop ? {} : { item, qty: Math.round(num(p.qty, 1, 50, 1)), price: (sp.prices && sp.prices[item]) || sp.fee || 0 }; // unit price when requested
     const message = str(p.message, 500); if (!message && !K.shop) fail(`Tell the ${who} briefly what you need`);
     const r = { id: L.uid('sr'), kind: p.kind, customerId: c.id, customerName: c.name, phone: c.phone, email: c.email, petId: pet.id, petName: pet.name, petSpecies: pet.species, petBreed: pet.breed,
       partnerId: sp.id, partnerName: K.shop ? sp.shopName || sp.name : sp.name, mode, ...extra, preferred: str(p.preferred, 60), message, status: 'new', createdAt: Date.now() };
     st.serviceRequests.push(r); return { id: r.id };
   },
   setSubStatus(st, ctx, id, status) { const s = st.subscriptions.find((x) => x.id === id && x.customerId === ctx.sub) || fail('Subscription not found', 404); s.status = status === 'paused' ? 'paused' : 'active'; return { ok: true }; },
+};
+
+const helpline = {
+  reportLostPet(st, ctx, p = {}) {
+    const c = me(st, ctx);
+    if (st.lostPets.filter((x) => x.customerId === c.id && isLiveLost(x)).length >= 3) fail('You already have 3 open reports — mark one as found, or call the helpline');
+    const area = (L.AREAS.find((a) => a.name === p.area) || fail('Choose the area where your pet was last seen')).name;
+    const r = { id: L.uid('lp'), customerId: c.id, ownerName: c.name, phone: phoneOf(p.phone),
+      petName: str(p.petName, 40) || fail('Enter your pet\'s name'), species: LOST_SPECIES.includes(p.species) ? p.species : fail('Choose dog, cat or other'),
+      description: str(p.description, 300), lastSeen: str(p.lastSeen, 160) || fail('Tell us where your pet was last seen'), area,
+      lastSeenAt: Date.now() - Math.round(num(p.hoursAgo, 0, 72)) * 3600e3, photo: photoOf(p.photo), status: 'open', hidden: false, sightings: 0, createdAt: Date.now() };
+    r.alertedRiders = ridersOnDutyIn(st, area).length; // riders on duty there right now; others in the area see it when they open the app
+    st.lostPets.push(r); return { id: r.id, alerted: r.alertedRiders, area };
+  },
+  /** Owner marks their own report as found (or withdraws it). */
+  closeLostPet(st, ctx, id, status) {
+    const r = st.lostPets.find((x) => x.id === id && x.customerId === ctx.sub) || fail('Report not found', 404);
+    r.status = status === 'found' ? 'found' : 'closed'; r.closedAt = Date.now(); return { ok: true };
+  },
+  reportSighting(st, ctx, p = {}) {
+    const who = ctx.role === 'rider' ? meRider(st, ctx) : me(st, ctx);
+    const lp = p.lostPetId ? st.lostPets.find((x) => x.id === p.lostPetId && isLiveLost(x)) || fail('This pet is no longer listed as missing') : null;
+    if (lp && lp.customerId === ctx.sub) fail('This is your own report — mark it as found instead');
+    if (st.petSightings.filter((s) => s.reporterId === ctx.sub && Date.now() - s.createdAt < 864e5).length >= 10) fail('You\'ve sent a lot of sightings today — please call the helpline');
+    const s = { id: L.uid('ps'), lostPetId: lp ? lp.id : null, petName: lp ? lp.petName : '', reporterRole: ctx.role, reporterId: who.id, reporterName: who.name, phone: who.phone,
+      location: str(p.location, 200) || fail('Tell us where you saw the pet'), area: L.AREAS.some((a) => a.name === p.area) ? p.area : '',
+      note: str(p.note, 300), photo: photoOf(p.photo), status: 'new', createdAt: Date.now() };
+    if (lp) lp.sightings = (lp.sightings || 0) + 1;
+    st.petSightings.push(s); return { id: s.id };
+  },
 };
 
 const rider = {
@@ -233,10 +273,12 @@ const admin = {
     if (st.riders.some((r) => r.phone === phone)) fail('A partner with this number already exists');
     const email = P.normEmail(p.email); if (!P.emailOk(email)) fail('Enter a valid email address');
     const temp = P.tempPassword();
-    const r = { id: L.uid('d'), name: str(p.name, 60) || fail('Name is required'), phone, email, vehicle: str(p.vehicle, 80) || 'Two-wheeler', licence: str(p.licence, 30), area: L.AREAS[0].name, rating: 5, online: false, status: 'approved', joined: new Date().toISOString().slice(0, 7) };
+    const r = { id: L.uid('d'), name: str(p.name, 60) || fail('Name is required'), phone, email, vehicle: str(p.vehicle, 80) || 'Two-wheeler', licence: str(p.licence, 30), area: (L.AREAS.find((a) => a.name === p.area) || { name: '' }).name, rating: 5, online: false, status: 'approved', joined: new Date().toISOString().slice(0, 7) };
     P.createAccount(st, { role: 'rider', email, sub: r.id, password: temp, mustChange: true });
     st.riders.push(r); return { tempPassword: temp, email };
   },
+  /** The area a partner usually rides in — they get lost-pet alerts for it. */
+  setRiderArea(st, ctx, id, area) { const r = st.riders.find((x) => x.id === id) || fail('Unknown partner'); r.area = area ? (L.AREAS.find((a) => a.name === area) || fail('Unknown area')).name : ''; return { ok: true }; },
   setRiderStatus(st, ctx, id, status, reason) {
     const r = st.riders.find((x) => x.id === id) || fail('Unknown partner');
     if (!['approved', 'rejected', 'suspended'].includes(status)) fail('Unknown status');
@@ -302,7 +344,16 @@ const admin = {
       status: v.status === 'paused' ? 'paused' : 'active', visible: (K.public || !!K.shop) && v.visible !== false, updatedAt: Date.now(),
     };
     if (kind === 'kitchen') Object.assign(clean, { kitchenName: str(v.kitchenName, 100), fssai: str(v.fssai, 20), capacity: Math.round(num(v.capacity, 0, 100000)) });
-    if (kind === 'accessory') Object.assign(clean, { shopName: str(v.shopName, 100), gstin: str(v.gstin, 15).toUpperCase(), otherItems: str(v.otherItems, 200), minOrder: Math.round(num(v.minOrder, 0, 1000000)) });
+    if (kind === 'accessory') {
+      Object.assign(clean, { shopName: str(v.shopName, 100), gstin: str(v.gstin, 15).toUpperCase(), otherItems: str(v.otherItems, 300), minOrder: Math.round(num(v.minOrder, 0, 1000000)) });
+      // one price per item sold; sellers saved before per-item prices fall back to their old average price
+      const given = v.prices && typeof v.prices === 'object' ? v.prices : {};
+      clean.prices = Object.fromEntries(shopItems(clean).map((it) => {
+        const price = Math.round(num(given[it], 0, 1000000)) || Math.round(num(v.fee, 0, 1000000));
+        return [it, price || fail(`Enter a price for ${it}`)];
+      }));
+      const all = Object.values(clean.prices); clean.fee = all.length ? Math.min(...all) : 0; // lowest price, for summaries
+    }
     if (!clean.modes.length) clean.modes = [K.modes[0]];
     if (clean.email && !P.emailOk(P.normEmail(clean.email))) fail('Enter a valid email or leave it blank');
     const list = st[K.coll]; const i = list.findIndex((x) => x.id === clean.id);
@@ -391,15 +442,30 @@ const admin = {
     if (patch.mrp !== undefined) p.mrp = Math.round(num(patch.mrp, 1, 100000, p.mrp));
     if (patch.active !== undefined) p.active = !!patch.active; return { ok: true };
   },
+  setLostPetStatus(st, ctx, id, status) {
+    const r = st.lostPets.find((x) => x.id === id) || fail('Report not found', 404);
+    if (!['open', 'found', 'closed'].includes(status)) fail('Unknown status');
+    r.status = status; if (status === 'open') { r.createdAt = Math.max(r.createdAt, Date.now() - (LOST_OPEN_DAYS - 7) * 864e5); delete r.closedAt; } else r.closedAt = Date.now(); // reopening gives it at least 7 more days
+    return { ok: true };
+  },
+  setLostPetHidden(st, ctx, id, hidden) { const r = st.lostPets.find((x) => x.id === id) || fail('Report not found', 404); r.hidden = !!hidden; return { ok: true }; },
+  setSightingStatus(st, ctx, id, status) { const s = st.petSightings.find((x) => x.id === id) || fail('Sighting not found', 404); s.status = status === 'handled' ? 'handled' : 'new'; return { ok: true }; },
+  saveRescueContacts(st, ctx, list) {
+    if (!Array.isArray(list)) fail('Contacts must be a list');
+    st.settings.rescueContacts = list.slice(0, 15).filter((x) => x && (str(x.name) || str(x.phone))).map((x) => ({
+      name: str(x.name, 60) || fail('Every contact needs a name'), phone: phoneOf(x.phone), whatsapp: !!x.whatsapp }));
+    return { ok: true };
+  },
   grantFreeMeal(st, ctx, customerId) { const c = st.customers.find((x) => x.id === customerId) || fail('Unknown customer'); rewards(c).earned += 1; return { ok: true }; },
 };
 
 const ACTIONS = {};
 Object.entries(customer).forEach(([k, fn]) => { ACTIONS[k] = { roles: ['customer'], fn }; });
 Object.entries(rider).forEach(([k, fn]) => { ACTIONS[k] = { roles: ['rider'], fn }; });
+Object.entries(helpline).forEach(([k, fn]) => { ACTIONS[k] = { roles: k === 'reportSighting' ? ['customer', 'rider'] : ['customer'], fn }; });
 // Staff permissions: owner → everything; manager → everything except staff accounts; kitchen → orders, menus, recipes.
 const OWNER_ONLY = new Set(['addStaff', 'updateStaff', 'resetStaffPassword', 'removeStaff']);
-const KITCHEN = new Set(['advance', 'setOrderStatus', 'assignRider', 'setRiderOnline', 'saveMenu', 'unpublishMenu', 'saveRecipe']);
+const KITCHEN = new Set(['advance', 'setOrderStatus', 'assignRider', 'setRiderOnline', 'setRiderArea', 'saveMenu', 'unpublishMenu', 'saveRecipe']);
 Object.entries(admin).forEach(([k, fn]) => { ACTIONS[k] = { roles: ['admin'], staff: OWNER_ONLY.has(k) ? ['owner'] : KITCHEN.has(k) ? ['owner', 'manager', 'kitchen'] : ['owner', 'manager'], fn }; });
 
-module.exports = { ACTIONS, makeOrder, setStatus, fail, signupCustomer, applyRider, VET_SPECIALTIES, VET_MODES, SERVICE_KINDS };
+module.exports = { ACTIONS, makeOrder, setStatus, fail, signupCustomer, applyRider, VET_SPECIALTIES, VET_MODES, SERVICE_KINDS, isLiveLost, PHOTO_RX };

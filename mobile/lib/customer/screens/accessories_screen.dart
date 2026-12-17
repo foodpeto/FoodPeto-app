@@ -60,7 +60,7 @@ class AccessoriesScreen extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Row(children: [
-                        Expanded(child: Text('${r.item} × ${r.qty}', style: FP.bold)),
+                        Expanded(child: Text('${r.item} × ${r.qty}${r.price > 0 ? ' · ${money(r.price * r.qty)}' : ''}', style: FP.bold)),
                         FpBadge((kAccessoryRequestStatus[r.status] ?? kAccessoryRequestStatus['new']!).$1, tone: (kAccessoryRequestStatus[r.status] ?? kAccessoryRequestStatus['new']!).$2),
                       ]),
                       Text('${r.partnerName} · for ${r.petName} · ${fmtDate(r.createdAt)}', style: FP.small),
@@ -79,7 +79,7 @@ class AccessoriesScreen extends StatelessWidget {
         ),
         const Padding(
           padding: EdgeInsets.symmetric(horizontal: 30),
-          child: Text("Accessories are supplied by partner sellers. Prices are typical averages — we'll confirm the final price before you pay.",
+          child: Text("Accessories are supplied by partner sellers. We'll confirm the final price and delivery before you pay.",
               textAlign: TextAlign.center, style: TextStyle(fontSize: 11.5, color: FP.inkFaint)),
         ),
         const SignOff('Happy paws. 🐾'),
@@ -93,7 +93,7 @@ class _ItemRow extends StatelessWidget {
   final _Item it;
   @override
   Widget build(BuildContext context) {
-    final prices = it.sellers.map((v) => v.fee).where((f) => f > 0).toList();
+    final prices = it.sellers.map((v) => v.priceOf(it.name)).where((f) => f > 0).toList();
     final n = it.sellers.length;
     return FpCard(
       onTap: () => _buySheet(context, it.name),
@@ -104,7 +104,7 @@ class _ItemRow extends StatelessWidget {
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(it.name, style: FP.bold),
-            Text('$n seller${n == 1 ? '' : 's'}${prices.isNotEmpty ? ' · items around ${money(prices.reduce(min))}' : ''}', style: FP.small),
+            Text('$n seller${n == 1 ? '' : 's'}${prices.isNotEmpty ? ' · ${n > 1 ? 'from ' : ''}${money(prices.reduce(min))}' : ''}', style: FP.small),
           ]),
         ),
         FilledButton(onPressed: () => _buySheet(context, it.name), child: const Text('Buy')),
@@ -134,7 +134,7 @@ Future<void> _buySheet(BuildContext context, String item) async {
         const SizedBox(height: 6),
         Wrap(spacing: 8, runSpacing: 8, children: [
           for (final v in it.sellers)
-            FpChip('${v.name}${v.area.isNotEmpty ? ' · ${v.area}' : ''}${v.fee > 0 ? ' · ~${money(v.fee)}' : ''}', on: sellerId == v.id, onTap: () => set(() => sellerId = v.id)),
+            FpChip('${v.name}${v.area.isNotEmpty ? ' · ${v.area}' : ''}${v.priceOf(item) > 0 ? ' · ${money(v.priceOf(item))}' : ''}', on: sellerId == v.id, onTap: () => set(() => sellerId = v.id)),
         ]),
         const SizedBox(height: 12),
         const Text('For', style: label),
@@ -146,6 +146,9 @@ Future<void> _buySheet(BuildContext context, String item) async {
           IconButton(onPressed: qty > 1 ? () => set(() => qty--) : null, icon: const Icon(Icons.remove_circle_outline), tooltip: 'Less'),
           Text('$qty', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
           IconButton(onPressed: qty < 50 ? () => set(() => qty++) : null, icon: const Icon(Icons.add_circle_outline), tooltip: 'More'),
+          const Spacer(),
+          if (it.sellers.firstWhere((v) => v.id == sellerId).priceOf(item) > 0)
+            Text('Total ${money(it.sellers.firstWhere((v) => v.id == sellerId).priceOf(item) * qty)}', style: FP.bold),
         ]),
         TextField(
           controller: msg,

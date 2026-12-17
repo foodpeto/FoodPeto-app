@@ -10,6 +10,7 @@ import '../../models/order.dart';
 import '../../routing/app_scope.dart';
 import '../rider_app.dart';
 import '../rider_logic.dart';
+import 'lost_screen.dart';
 
 /// Partner home (Home()): current delivery task, or off-duty / looking-for-orders with the waiting list.
 class RiderHomeScreen extends StatelessWidget {
@@ -21,7 +22,7 @@ class RiderHomeScreen extends StatelessWidget {
     final me = riderMe(db)!;
     final active = myActive(db, me.id);
     if (active != null) {
-      return ListView(padding: const EdgeInsets.only(bottom: 30), children: [TaskCard(o: active)]);
+      return ListView(padding: const EdgeInsets.only(bottom: 30), children: [TaskCard(o: active), const RiderLostAlerts(compact: true)]);
     }
     if (!me.online) {
       return ListView(
@@ -36,6 +37,7 @@ class RiderHomeScreen extends StatelessWidget {
               child: const Text('Go on duty'),
             ),
           ),
+          const RiderLostAlerts(),
           const _Tips(),
         ],
       );
@@ -79,6 +81,7 @@ class RiderHomeScreen extends StatelessWidget {
               ),
             ),
         ],
+        const RiderLostAlerts(),
         const _Tips(),
       ],
     );

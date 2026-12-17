@@ -107,13 +107,30 @@
   }
   function Home() {
     const r = me(); const active = myActive();
-    if (active) return Top() + Task(active);
-    if (!r.online) return Top() + `<div class="empty" style="padding-top:36px"><div class="big">😴</div><h2 style="font-size:22px;color:var(--ink)">You're off duty</h2><p class="small" style="margin:6px 0 18px">Go on duty to receive delivery requests from the FoodPeto kitchen.</p><button class="btn btn-primary btn-lg" data-act="duty">Go on duty</button></div>${Tips()}`;
+    if (active) return Top() + Task(active) + LostAlerts(true);
+    if (!r.online) return Top() + `<div class="empty" style="padding-top:36px"><div class="big">😴</div><h2 style="font-size:22px;color:var(--ink)">You're off duty</h2><p class="small" style="margin:6px 0 18px">Go on duty to receive delivery requests from the FoodPeto kitchen.</p><button class="btn btn-primary btn-lg" data-act="duty">Go on duty</button></div>${LostAlerts()}${Tips()}`;
     const waiting = offers();
     return Top() + `<div class="radar"><div class="core">🛵</div></div>
       <div class="center"><h2 style="font-size:21px">Looking for orders…</h2><p class="small muted" style="margin-top:4px">Stay near ${esc(kitchen().split('·')[1] || 'the kitchen')} for faster pickups</p></div>
       ${waiting.length ? `<div class="section"><div class="eyebrow" style="margin-bottom:8px">Waiting for a partner (${waiting.length})</div></div>${waiting.map((o) => `<button class="card waiting" style="width:calc(100% - 32px);text-align:left" data-act="show-offer" data-id="${o.id}"><span style="font-size:24px">${FP.STATUS[o.status].icon}</span><div class="grow"><b>#${o.id} · ${esc(o.address.area)}</b><div class="small muted">${o.address.km} km · ${o.items.reduce((a, i) => a + i.qty, 0)} items · ${FP.STATUS[o.status].short}</div></div><b style="color:var(--pine)">${money(pay(o))}</b></button>`).join('')}` : ''}
-      ${Tips()}`;
+      ${LostAlerts()}${Tips()}`;
+  }
+  // ---------- lost-pet alerts (pet helpline) ----------
+  const lostPets = () => (api.db.lostPets || []).slice().sort((a, b) => (b.near - a.near) || b.createdAt - a.createdAt);
+  function LostAlerts(compact) {
+    const all = lostPets(); const near = all.filter((p) => p.near); const r = me();
+    if (!all.length) return '';
+    const list = compact ? near.slice(0, 1) : near.slice(0, 3);
+    return `<div class="section"><div class="section-title"><h2 style="font-size:19px">🐾 Lost pets${near.length && r.area ? ` in ${esc(r.area)}` : ''}</h2><a href="#/lost" class="link small" style="min-height:44px;display:inline-flex;align-items:center">See all (${all.length})</a></div>
+      ${list.length ? list.map((p) => Helpline.petCard(p)).join('') : `<a href="#/lost" class="card" style="display:block;padding:14px 16px;background:var(--beige)">${all.length} pet${all.length === 1 ? ' is' : 's are'} missing in other areas — keep an eye out.</a>`}</div>`;
+  }
+  function Lost() {
+    const all = lostPets();
+    return `<div class="hl-head"><a href="#/home" class="row semibold" style="color:var(--beige-soft);min-height:44px">${icons.back} Home</a><div class="eyebrow" style="margin-top:6px">FOODPETO PET HELPLINE</div><h1>Help bring them home</h1>
+        <p class="small" style="opacity:.85;margin-top:4px">If you see one of these pets on your route, tap Seen and share where. Our team calls the owner — never approach a scared animal.</p>
+        <div class="hl-actions"><button class="btn btn-lg hl-btn hl-btn-beige" data-act="hl-spotted">I spotted a lost pet</button></div></div>
+      <div class="section">${all.length ? all.map((p) => Helpline.petCard(p)).join('') : '<div class="card empty" style="padding:28px 20px"><div class="big" style="font-size:40px">🐾</div>No pets are reported missing right now.</div>'}</div>
+      <div class="section"><div class="section-title"><h2 style="font-size:19px">Dog rescue contacts</h2></div>${Helpline.contactsHtml(api.db.settings.rescueContacts)}</div><div style="height:24px"></div>`;
   }
   function Tips() {
     return `<div class="section"><div class="card" style="padding:14px 16px;background:var(--mustard-soft);border:0"><b>🧊 Fresh-food handling</b><div class="small muted" style="margin-top:4px">Keep bowls upright in the insulated bag. Never stack heavy items on top. Deliver within 30 minutes of pickup.</div></div></div>`;
@@ -166,7 +183,7 @@
     return Top() + `<div class="section"><div class="card" style="padding:16px"><div class="row" style="gap:14px"><span class="avatar" style="width:56px;height:56px;font-size:24px">${esc(r.name[0])}</span><div><h2 style="font-size:22px">${esc(r.name)}</h2><div class="small muted">${esc(r.email || '')}</div><div class="small muted">+91 ${esc(r.phone)} · Partner since ${esc(r.joined)}</div></div></div>
       <div class="divider"></div>
       <div class="kv"><span class="muted">Vehicle</span><b>${esc(r.vehicle)}</b></div>
-      <div class="kv"><span class="muted">Zone</span><b>${esc(api.db.settings.city)} Central</b></div>
+      <div class="kv"><span class="muted">Area</span><b>${esc(r.area || `All of ${api.db.settings.city}`)}</b></div>
       <div class="kv"><span class="muted">Driving licence</span><span class="badge b-sage">Verified</span></div>
       <div class="kv"><span class="muted">Aadhaar KYC</span><span class="badge b-sage">Verified</span></div>
       <div class="kv"><span class="muted">Food-safety training</span><span class="badge b-sage">Completed</span></div></div></div>
@@ -210,9 +227,9 @@
     const y = window.scrollY; const r = me(); const name = route();
     if (!r || api.session.mustChange) { closeOffer(); app.innerHTML = Login(); AuthUI.mount(document.getElementById('auth-box'), AUTH_CFG()); return; }
     if ((r.status || 'approved') !== 'approved') { closeOffer(); app.innerHTML = Review(r); return; }
-    const screens = { home: Home, earnings: Earnings, history: History, profile: Profile };
+    const screens = { home: Home, earnings: Earnings, history: History, profile: Profile, lost: Lost };
     const otpVals = [...app.querySelectorAll('.otp-in input')].map((i) => i.value);
-    app.innerHTML = `<main class="scroll-area">${(screens[name] || Home)()}</main>${nav(screens[name] ? name : 'home')}`;
+    app.innerHTML = `<main class="scroll-area">${(screens[name] || Home)()}</main>${nav(screens[name] && name !== 'lost' ? name : 'home')}`;
     const ins = app.querySelectorAll('.otp-in input'); if (ins.length && otpVals.length === ins.length) ins.forEach((i, k) => { i.value = otpVals[k]; });
     if (keep) window.scrollTo(0, y);
     checkOffers();
@@ -223,6 +240,8 @@
     'delete-account'() { deleteAccountSheet(); },
     async logout() { await api.auth.logout(); render(); },
     async duty() { const r = me(); if (await api.call('setOnline', !r.online)) toast(r.online ? 'You are off duty' : 'You are on duty — looking for orders 🛵'); },
+    'hl-spotted'() { Helpline.sightingSheet(null); },
+    'hl-seen'(el) { const p = (api.db.lostPets || []).find((x) => x.id === el.dataset.id); if (p) Helpline.sightingSheet(p); },
     'show-offer'(el) { const o = api.order(el.dataset.id); if (o) showOffer(o); },
     async accept(el) { closeOffer(); if (await api.call('acceptOrder', el.dataset.id)) toast('✅ Order accepted — head to the kitchen'); },
     reject(el) { closeOffer(); api.call('declineOrder', el.dataset.id); },
@@ -244,6 +263,13 @@
   });
   document.body.addEventListener('keydown', (e) => { const t = e.target; if (t.dataset && /otp/.test(t.dataset.oninput || '') && e.key === 'Backspace' && !t.value && t.previousElementSibling) t.previousElementSibling.focus(); });
   window.addEventListener('hashchange', () => { window.scrollTo(0, 0); render(); });
-  api.subscribe(() => render(true));
+  // a new lost-pet report in the partner's own area → toast + buzz (once per report)
+  let seenLost = null;
+  api.subscribe(() => {
+    const near = (api.db.lostPets || []).filter((p) => p.near);
+    if (seenLost) near.filter((p) => !seenLost.has(p.id)).forEach((p) => { toast(`🐾 Lost ${p.species === 'cat' ? 'cat' : p.species === 'dog' ? 'dog' : 'pet'} near you: ${esc(p.petName)} — last seen ${esc(p.lastSeen)}`, 6000); try { if (navigator.vibrate) navigator.vibrate([150, 80, 150]); } catch (e) { /* noop */ } });
+    seenLost = new Set(near.map((p) => p.id));
+    render(true);
+  });
   FP.ready.then(() => render()).catch(() => { app.innerHTML = `<div class="empty" style="padding-top:120px"><div class="big">🔌</div><h2 style="color:var(--ink)">Can't reach FoodPeto</h2><p class="small" style="margin:8px 0 16px">Start the server with <code>node server.js</code>, then reload.</p><button class="btn btn-primary" onclick="location.reload()">Retry</button></div>`; });
 })();

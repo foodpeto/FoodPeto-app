@@ -4,7 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const COLLS = { recipes: 'id', plans: 'id', coupons: 'code', banners: 'id', customers: 'id', riders: 'id', orders: 'id', subscriptions: 'id', accounts: 'id', staff: 'id', vets: 'id', vetRequests: 'id', groomers: 'id', trainers: 'id', kitchens: 'id', accessories: 'id', serviceRequests: 'id' };
+const COLLS = { recipes: 'id', plans: 'id', coupons: 'code', banners: 'id', customers: 'id', riders: 'id', orders: 'id', subscriptions: 'id', accounts: 'id', staff: 'id', vets: 'id', vetRequests: 'id', groomers: 'id', trainers: 'id', kitchens: 'id', accessories: 'id', serviceRequests: 'id', lostPets: 'id', petSightings: 'id' };
 
 function openStore(dir) {
   fs.mkdirSync(dir, { recursive: true });

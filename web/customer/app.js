@@ -211,6 +211,7 @@
         <div class="trust"><div><b>🍳</b>Cooked fresh daily</div><div><b>✅</b>Zero preservatives</div><div><b>🎯</b>100% customised</div><div><b>🩺</b>Vet-balanced recipes</div></div>
       </div>
       <div class="section">
+        <a href="#/helpline" class="card row" style="padding:16px;gap:14px;background:var(--olive);color:var(--warm-white);margin-bottom:12px"><span style="font-size:40px">🐕</span><div class="grow"><b>Lost a pet? Pet helpline</b><div class="small" style="opacity:.85">Alert our riders, call rescue groups, see pets missing near you.</div></div>${icons.chev}</a>
         <a href="#/accessories" class="card row" style="padding:16px;gap:14px;background:linear-gradient(120deg,var(--sage),#fff)"><span style="font-size:40px">🧸</span><div class="grow"><b>Buy pet accessories</b><div class="small muted">Toys, beds, grooming kits, custom nameplates & more from local sellers.</div></div>${icons.chev}</a>
       </div>
       <div class="sign-off">Fresh food for pets.<br>Happy paws. 🐾<small>Made with love in ${esc(db.settings.city)} · ${esc(db.settings.phone)}</small></div>`;
@@ -576,6 +577,7 @@
     'Carriers & crates': '🧳', 'Chews & bones': '🦴', 'Cat scratchers': '🐈', 'Litter & litter boxes': '🪣', 'Shampoo & care': '🧼', 'Training aids': '🎯' };
   const ACC_REQ = { new: ['Request sent', 'b-mustard'], contacted: ['We contacted you', 'b-info'], booked: ['Order confirmed', 'b-sage'], closed: ['Closed', 'b-line'] };
   const shopItems = (v) => [...v.specialties, ...String(v.otherItems || '').split(',').map((x) => x.trim()).filter(Boolean)];
+  const itemPrice = (v, item) => (v.prices && v.prices[item]) || v.fee || 0;
   function accessoryItems() {
     const by = new Map();
     (api.db.accessories || []).forEach((v) => shopItems(v).forEach((it) => { if (!by.has(it)) by.set(it, []); if (!by.get(it).includes(v)) by.get(it).push(v); }));
@@ -587,20 +589,20 @@
     return `<div class="week-head" style="padding-bottom:22px"><div class="row between"><a href="#/home" class="row semibold" style="color:var(--sage-deep)">${icons.back} Home</a></div>
         <div class="eyebrow" style="color:#E8C27E;margin-top:12px">Pet accessories</div><h1>Treat ${esc(pet() ? pet().name : 'your pet')} to something new</h1>
         <p class="small" style="opacity:.85;margin-top:4px">From FoodPeto's partner sellers. Pick an item and we'll call you to confirm the price and delivery.</p></div>
-      ${reqs.length ? `<div class="section"><div class="section-title"><h2 style="font-size:19px">Your requests</h2></div>${reqs.map((r) => `<div class="card" style="padding:12px 14px;margin-bottom:8px"><div class="row between"><b>${esc(r.item)} × ${r.qty || 1}</b><span class="badge ${ACC_REQ[r.status][1]}">${ACC_REQ[r.status][0]}</span></div><div class="small muted">${esc(r.partnerName)} · for ${esc(r.petName)} · ${fmtDate(r.createdAt)}</div></div>`).join('')}</div>` : ''}
+      ${reqs.length ? `<div class="section"><div class="section-title"><h2 style="font-size:19px">Your requests</h2></div>${reqs.map((r) => `<div class="card" style="padding:12px 14px;margin-bottom:8px"><div class="row between"><b>${esc(r.item)} × ${r.qty || 1}${r.price ? ` · ${money(r.price * (r.qty || 1))}` : ''}</b><span class="badge ${ACC_REQ[r.status][1]}">${ACC_REQ[r.status][0]}</span></div><div class="small muted">${esc(r.partnerName)} · for ${esc(r.petName)} · ${fmtDate(r.createdAt)}</div></div>`).join('')}</div>` : ''}
       <div class="section"><div class="section-title"><h2 style="font-size:19px">Shop by item</h2></div>
-        ${items.length ? `<div class="col" style="gap:10px">${items.map((it) => { const prices = it.sellers.map((v) => v.fee).filter(Boolean); return `<button class="card row" style="padding:12px 14px;gap:12px;text-align:left" data-act="acc-buy" data-item="${esc(it.name)}"><span class="avatar" style="width:48px;height:48px;background:var(--mustard-soft);font-size:24px">${ACC_EMOJI[it.name] || '🛍️'}</span><div class="grow"><b>${esc(it.name)}</b><div class="small muted">${it.sellers.length} seller${it.sellers.length === 1 ? '' : 's'}${prices.length ? ` · items around ${money(Math.min(...prices))}` : ''}</div></div><span class="btn btn-primary btn-sm">Buy</span></button>`; }).join('')}</div>`
+        ${items.length ? `<div class="col" style="gap:10px">${items.map((it) => { const prices = it.sellers.map((v) => itemPrice(v, it.name)).filter(Boolean); return `<button class="card row" style="padding:12px 14px;gap:12px;text-align:left" data-act="acc-buy" data-item="${esc(it.name)}"><span class="avatar" style="width:48px;height:48px;background:var(--mustard-soft);font-size:24px">${ACC_EMOJI[it.name] || '🛍️'}</span><div class="grow"><b>${esc(it.name)}</b><div class="small muted">${it.sellers.length} seller${it.sellers.length === 1 ? '' : 's'}${prices.length ? ` · ${it.sellers.length > 1 ? 'from ' : ''}${money(Math.min(...prices))}` : ''}</div></div><span class="btn btn-primary btn-sm">Buy</span></button>`; }).join('')}</div>`
         : `<div class="card empty"><div class="big">🧸</div>Pet accessories are coming soon to your area.</div>`}</div>
-      <p class="tiny faint center" style="padding:0 30px">Accessories are supplied by partner sellers. Prices are typical averages — we'll confirm the final price before you pay.</p>
+      <p class="tiny faint center" style="padding:0 30px">Accessories are supplied by partner sellers. We'll confirm the final price and delivery before you pay.</p>
       <div class="sign-off" style="font-size:30px">Happy paws. 🐾</div>`;
   }
   function accessorySheet(item) {
     const it = accessoryItems().find((x) => x.name === item); if (!it) return;
     const c = me(); let petId = (pet() || c.pets[0]).id; let sellerId = it.sellers[0].id; let qty = 1;
     const draw = () => `<h3 style="font-size:20px">${ACC_EMOJI[item] || '🛍️'} Buy ${esc(item.toLowerCase())}</h3><p class="small muted" style="margin:2px 0 12px">The FoodPeto team will call you on +91 ${esc(c.phone)} to confirm price and delivery.</p>
-      <div class="field"><label>Seller</label><div class="col" style="gap:8px">${it.sellers.map((v) => `<button class="chip ${sellerId === v.id ? 'on' : ''}" style="justify-content:space-between;width:100%" data-x="seller" data-v="${v.id}"><span>${esc(v.name)}${v.area ? ` · ${esc(v.area)}` : ''}</span>${v.fee ? `<span class="small">~${money(v.fee)}</span>` : ''}</button>`).join('')}</div></div>
+      <div class="field"><label>Seller</label><div class="col" style="gap:8px">${it.sellers.map((v) => `<button class="chip ${sellerId === v.id ? 'on' : ''}" style="justify-content:space-between;width:100%" data-x="seller" data-v="${v.id}"><span>${esc(v.name)}${v.area ? ` · ${esc(v.area)}` : ''}</span>${itemPrice(v, item) ? `<b class="small">${money(itemPrice(v, item))}</b>` : ''}</button>`).join('')}</div></div>
       <div class="field" style="margin-top:12px"><label>For</label><div class="pets-row">${c.pets.map((x) => `<button class="pet-chip ${petId === x.id ? 'on' : ''}" data-x="pet" data-v="${x.id}"><span class="pe">${petEmoji(x)}</span>${esc(x.name)}</button>`).join('')}</div></div>
-      <div class="field" style="margin-top:12px"><label>Quantity</label><div class="row" style="gap:12px"><button class="btn btn-ghost btn-sm" data-x="qty" data-v="-1" aria-label="Less">−</button><b style="font-size:18px;min-width:24px;text-align:center">${qty}</b><button class="btn btn-ghost btn-sm" data-x="qty" data-v="1" aria-label="More">+</button></div></div>
+      <div class="field" style="margin-top:12px"><label>Quantity</label><div class="row" style="gap:12px"><button class="btn btn-ghost btn-sm" data-x="qty" data-v="-1" aria-label="Less">−</button><b style="font-size:18px;min-width:24px;text-align:center">${qty}</b><button class="btn btn-ghost btn-sm" data-x="qty" data-v="1" aria-label="More">+</button><span class="grow"></span>${(() => { const v = it.sellers.find((x) => x.id === sellerId); const p = v && itemPrice(v, item); return p ? `<span class="small muted">Total <b style="color:var(--ink)">${money(p * qty)}</b></span>` : ''; })()}</div></div>
       <div class="field" style="margin-top:12px"><label>Details (optional)</label><textarea class="input" id="acc-msg" placeholder="${item === 'Customized nameplates' ? 'Name to print, colour, shape…' : 'Size, colour, budget…'}">${esc(S._accMsg || '')}</textarea></div>
       <button class="btn btn-primary btn-block btn-lg" style="margin-top:14px" data-x="send">Send buy request</button>`;
     const el = sheet(`<div id="accs">${draw()}</div>`);
@@ -617,6 +619,64 @@
       el.querySelector('#accs').innerHTML = draw();
     });
   }
+  // ---------- Pet helpline: rescue contacts, missing-pet report form, missing pets near you ----------
+  const H = window.Helpline;
+  const LOST_WHEN = [[0, 'Just now'], [1, 'About an hour ago'], [3, 'A few hours ago'], [12, 'Earlier today / last night'], [24, 'Yesterday'], [48, '2+ days ago']];
+  const LOST_STATUS = { open: ['Alert live', 'b-mustard'], found: ['Found 🎉', 'b-sage'], closed: ['Closed', 'b-line'], expired: ['Expired', 'b-line'], hidden: ['Under review', 'b-info'] };
+  function lpForm() {
+    if (!S.lp) { const c = me(); const a = addr(); S.lp = { petName: '', species: 'dog', description: '', lastSeen: '', area: a ? a.area : FP.AREAS[0].name, hoursAgo: '0', phone: c ? c.phone : '', photo: '', preview: '', uploading: false, busy: false, error: '', done: null }; }
+    return S.lp;
+  }
+  function HelplineScreen() {
+    const db = api.db; const f = lpForm(); const myArea = addr() ? addr().area : '';
+    const all = db.lostPets || []; const mine = all.filter((p) => p.mine).sort((a, b) => b.createdAt - a.createdAt);
+    const missing = all.filter((p) => !p.mine || p.status === 'open')
+      .sort((a, b) => (b.area === myArea) - (a.area === myArea) || b.lastSeenAt - a.lastSeenAt);
+    const phone = db.settings.phone || '';
+    const form = f.done ? `<div class="card hl-done" role="status"><div style="font-size:34px">${f.done.alerted ? '🔔' : '📋'}</div>
+        <h3 style="font-size:20px;color:var(--olive-ink);margin-top:4px">${esc(f.done.petName)} is now listed as missing</h3>
+        <p class="small" style="margin-top:6px;color:var(--olive-ink)">${f.done.alerted ? `Alert sent to ${f.done.alerted} rider${f.done.alerted === 1 ? '' : 's'} on duty in ${esc(f.done.area)}.` : `No riders are on duty in ${esc(f.done.area)} right now — riders there will see your alert as soon as they open the app.`} Our team has your report and will call you on +91 ${esc(f.done.phone)} if anyone spots ${esc(f.done.petName)}.</p>
+        <button class="btn btn-ghost hl-btn" style="margin-top:12px" data-act="lp-again">Report another pet</button></div>`
+      : `<div class="card hl-form" id="lp-form">
+        <div class="field"><label for="lp-name">Pet's name *</label><input class="input" id="lp-name" data-oninput="lp" data-k="petName" value="${esc(f.petName)}" maxlength="40" autocomplete="off"></div>
+        <div class="field" style="margin-top:12px"><label>Type *</label><div class="row wrap" style="gap:8px">${Object.entries({ dog: '🐶 Dog', cat: '🐱 Cat', other: '🐾 Other' }).map(([k, l]) => `<button type="button" class="chip ${f.species === k ? 'on' : ''}" data-act="lp-species" data-v="${k}" aria-pressed="${f.species === k}">${l}</button>`).join('')}</div></div>
+        <div class="field" style="margin-top:12px"><label for="lp-desc">Description</label><input class="input" id="lp-desc" data-oninput="lp" data-k="description" value="${esc(f.description)}" maxlength="300" placeholder="Breed, colour, collar, any marks"></div>
+        <div class="field" style="margin-top:12px"><label for="lp-seen">Last seen at *</label><input class="input" id="lp-seen" data-oninput="lp" data-k="lastSeen" value="${esc(f.lastSeen)}" maxlength="160" placeholder="e.g. Central Park gate 2, near the fountain"></div>
+        <div class="row" style="gap:10px;margin-top:12px;align-items:flex-end"><div class="field grow"><label for="lp-area">Area *</label><select class="input" id="lp-area" data-oninput="lp" data-k="area">${FP.AREAS.map((a) => `<option ${f.area === a.name ? 'selected' : ''}>${a.name}</option>`).join('')}</select></div>
+          <div class="field grow"><label for="lp-when">When</label><select class="input" id="lp-when" data-oninput="lp" data-k="hoursAgo">${LOST_WHEN.map(([h, l]) => `<option value="${h}" ${String(f.hoursAgo) === String(h) ? 'selected' : ''}>${l}</option>`).join('')}</select></div></div>
+        <div class="field" style="margin-top:12px"><label for="lp-phone">Mobile number *</label><div class="phone-in"><span>+91</span><input id="lp-phone" data-oninput="lp" data-k="phone" value="${esc(f.phone)}" inputmode="numeric" maxlength="10" autocomplete="tel-national"></div><span class="tiny muted">Only the FoodPeto team sees this — it's never shown publicly.</span></div>
+        <div class="field" style="margin-top:12px"><label>Photo</label>${H.photoField('lp', f)}</div>
+        ${f.error ? `<div class="hl-error" role="alert">${esc(f.error)}</div>` : ''}
+        <button class="btn btn-primary btn-block btn-lg hl-btn" style="margin-top:14px;background:var(--olive)" data-act="lp-send" ${f.busy || f.uploading ? 'disabled' : ''}>${f.busy ? 'Sending alert…' : '🔔 Send alert to nearby riders'}</button></div>`;
+    return `<div class="hl-page"><div class="hl-head"><div class="row between"><a href="#/home" class="row semibold" style="color:var(--beige-soft);min-height:44px">${icons.back} Home</a></div>
+        <div class="eyebrow" style="margin-top:8px">FOODPETO PET HELPLINE</div><h1>Lost a pet? Our riders can help look.</h1>
+        <div class="hl-actions"><button class="btn btn-lg hl-btn hl-btn-beige" data-act="lp-scroll">Report a missing pet</button><button class="btn btn-lg hl-btn hl-btn-outline" data-act="hl-spotted">I spotted a lost pet</button></div>
+        ${phone ? `<div class="hl-callrow">${icons.phone}<span>Helpline <a href="tel:+91${esc(phone)}">+91 ${esc(phone)}</a></span></div>` : ''}</div>
+      <div class="section"><div class="section-title"><h2 style="font-size:19px">Dog rescue contacts</h2></div>${H.contactsHtml(db.settings.rescueContacts)}<p class="tiny muted" style="margin-top:6px">Independent rescue groups — tap to call.</p></div>
+      ${mine.length ? `<div class="section"><div class="section-title"><h2 style="font-size:19px">Your reports</h2></div>${mine.map((p) => `<div class="card" style="padding:12px 14px;margin-bottom:8px;background:var(--warm-white)"><div class="row between"><b>${H.SPECIES[p.species] || '🐾'} ${esc(p.petName)}</b><span class="badge ${(LOST_STATUS[p.status] || LOST_STATUS.closed)[1]}">${(LOST_STATUS[p.status] || LOST_STATUS.closed)[0]}</span></div>
+          <div class="small muted">${esc(p.lastSeen)}, ${esc(p.area)} · reported ${H.ago(p.createdAt)}${p.sightings ? ` · ${p.sightings} sighting${p.sightings === 1 ? '' : 's'}` : ''}</div>
+          ${p.status === 'open' ? `<div class="row" style="gap:8px;margin-top:8px"><button class="btn btn-primary btn-sm hl-btn grow" data-act="lp-close" data-id="${p.id}" data-v="found">🎉 Mark as found</button><button class="btn btn-ghost btn-sm hl-btn" data-act="lp-close" data-id="${p.id}" data-v="closed">Remove</button></div>` : ''}</div>`).join('')}</div>` : ''}
+      <div class="section" id="lp-anchor"><div class="section-title"><h2 style="font-size:19px">Tell us about your pet</h2></div>${form}</div>
+      <div class="section"><div class="section-title"><h2 style="font-size:19px">Missing near you</h2></div>
+        ${missing.length ? missing.map((p) => H.petCard(p)).join('') : `<div class="card empty" style="padding:28px 20px;background:var(--warm-white)"><div class="big" style="font-size:40px">🐾</div>No pets are reported missing right now.</div>`}</div>
+      <div class="section"><div class="section-title"><h2 style="font-size:19px">What happens next</h2></div>${H.stepsHtml()}</div>
+      <div class="sign-off" style="font-size:30px">Every paw home. 🐾</div></div>`;
+  }
+  async function sendLostReport() {
+    const f = lpForm(); f.error = '';
+    const phone = H.digits(f.phone);
+    if (!f.petName.trim()) f.error = 'Enter your pet\'s name';
+    else if (!f.lastSeen.trim()) f.error = 'Tell us where your pet was last seen';
+    else if (!H.PHONE_RX.test(phone)) f.error = 'Enter a valid 10-digit Indian mobile number';
+    if (f.error) { render(true); return; }
+    f.busy = true; render(true);
+    try {
+      const r = await api.callOrThrow('reportLostPet', { petName: f.petName, species: f.species, description: f.description, lastSeen: f.lastSeen, area: f.area, hoursAgo: +f.hoursAgo, phone, photo: f.photo });
+      S.lp = null; lpForm().done = { petName: f.petName.trim(), area: r.area, alerted: r.alerted, phone };
+    } catch (err) { f.busy = false; f.error = err.message; }
+    render(true);
+    const a = document.getElementById('lp-anchor'); if (a) a.scrollIntoView({ block: 'start' });
+  }
   function Profile() {
     const c = me(); const db = api.db; const R = ref();
     return `<div class="week-head" style="padding-bottom:22px"><div class="row" style="gap:14px"><span class="avatar" style="width:56px;height:56px;font-size:24px;background:var(--cream-soft);color:var(--pine)">${esc(c.name[0])}</span><div><h1 style="font-size:24px">${esc(c.name)}</h1><div class="small" style="opacity:.85">${esc(c.email || '')}</div><div class="small" style="opacity:.85">+91 ${esc(c.phone)}</div></div></div></div>
@@ -626,6 +686,7 @@
         <a class="list-row" href="#/refer"><span class="li">🎁</span><div class="grow"><b>Refer & earn</b><div class="small muted">Code ${esc(R.code)} · ${R.available} free meal${R.available === 1 ? '' : 's'} available</div></div>${icons.chev}</a>
         <a class="list-row" href="#/vets"><span class="li">🩺</span><div class="grow"><b>Vet care</b><div class="small muted">Partner vets · member discounts</div></div>${icons.chev}</a>
         <a class="list-row" href="#/trainers"><span class="li">🦮</span><div class="grow"><b>Pet trainers</b><div class="small muted">Obedience & behaviour · member discounts</div></div>${icons.chev}</a>
+        <a class="list-row" href="#/helpline"><span class="li">🆘</span><div class="grow"><b>Pet helpline</b><div class="small muted">Lost & found pets · rescue contacts</div></div>${icons.chev}</a>
         <a class="list-row" href="#/groomers"><span class="li">✂️</span><div class="grow"><b>Pet groomers</b><div class="small muted">Bath, haircut & spa · member discounts</div></div>${icons.chev}</a>
         <button class="list-row" data-act="pick-addr"><span class="li">${icons.pin}</span><div class="grow"><b>Addresses</b><div class="small muted">${c.addresses.length} saved</div></div>${icons.chev}</button>
         <a class="list-row" href="#/orders"><span class="li">${icons.orders}</span><div class="grow"><b>Your orders</b><div class="small muted">${myOrders().length} orders</div></div>${icons.chev}</a>
@@ -662,6 +723,7 @@
       case 'groomers': html = Services('groomer'); break;
       case 'trainers': html = Services('trainer'); break;
       case 'accessories': html = Accessories(); break;
+      case 'helpline': html = HelplineScreen(); break;
       default: html = Home(); nav = 'home';
     }
     app.className = 'phone-app' + (cartCount() && nav ? ' has-cart' : '');
@@ -780,6 +842,15 @@
     'change-pw'() { passwordSheet(); },
     'delete-account'() { deleteAccountSheet(); },
     'acc-buy'(el) { accessorySheet(el.dataset.item); },
+    'lp-scroll'() { const i = document.getElementById('lp-name'); if (i) i.focus({ preventScroll: true }); const f = document.getElementById('lp-anchor'); if (!f) return; f.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      setTimeout(() => { if (Math.abs(f.getBoundingClientRect().top) > 60) f.scrollIntoView({ block: 'start' }); }, 700); }, // some webviews ignore smooth scrolling
+    'hl-spotted'() { H.sightingSheet(null); },
+    'hl-seen'(el) { const p = (api.db.lostPets || []).find((x) => x.id === el.dataset.id); if (p) H.sightingSheet(p); },
+    'lp-species'(el) { lpForm().species = el.dataset.v; render(true); },
+    'lp-remove'() { const f = lpForm(); f.photo = ''; f.preview = ''; render(true); },
+    'lp-send'() { sendLostReport(); },
+    'lp-again'() { S.lp = null; render(true); },
+    async 'lp-close'(el) { if (el.dataset.v === 'closed' && !confirm('Remove this report? Riders will stop looking.')) return; if (await api.call('closeLostPet', el.dataset.id, el.dataset.v)) toast(el.dataset.v === 'found' ? 'So glad you found them! 🎉' : 'Report removed'); },
     'svc-req'(el) { const kind = el.dataset.kind; const v = (api.db[SVC[kind].coll] || []).find((x) => x.id === el.dataset.id); if (v) serviceRequestSheet(kind, v); },
     'vet-req'(el) { const v = (api.db.vets || []).find((x) => x.id === el.dataset.id); if (v) vetRequestSheet(v); },
     pet(el) { S.petId = el.dataset.id; lsSet('cust.pet', S.petId); S.ins.allergies = null; render(true); },
@@ -864,6 +935,13 @@
     const t = e.target; const k = t.dataset.oninput; if (!k) return;
     if (k === 'ins') S.ins[t.dataset.k] = t.value;
     if (k === 'q') { S.query = t.value; render(true); }
+    if (k === 'lp') { const f = lpForm(); f[t.dataset.k] = t.value; if (f.error) { f.error = ''; const e2 = document.querySelector('#lp-form .hl-error'); if (e2) e2.remove(); } }
+  });
+  document.body.addEventListener('change', async (e) => {
+    if (e.target.id !== 'lp-file') return; const file = e.target.files[0]; if (!file) return;
+    const f = lpForm(); f.uploading = true; f.error = ''; render(true);
+    try { Object.assign(f, await H.uploadPhoto(file)); } catch (err) { f.error = err.message; }
+    f.uploading = false; render(true);
   });
   new MutationObserver(() => { const f = app.querySelector('#petform'); if (f) wirePetForm(app); }).observe(app, { childList: true });
 

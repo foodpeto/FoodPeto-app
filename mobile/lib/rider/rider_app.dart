@@ -44,14 +44,30 @@ class RiderAppState extends State<RiderApp> {
   void initState() {
     super.initState();
     _repo.addListener(_checkOffers);
+    _repo.addListener(_checkLostPets);
     WidgetsBinding.instance.addPostFrameCallback((_) => _checkOffers());
   }
 
   @override
   void dispose() {
     _repo.removeListener(_checkOffers);
+    _repo.removeListener(_checkLostPets);
     _timer?.cancel();
     super.dispose();
+  }
+
+  /// A new lost-pet report in the partner's own area → toast + buzz, once per report.
+  Set<String>? _seenLost;
+  void _checkLostPets() {
+    if (!mounted) return;
+    final near = _repo.db.lostPets.where((p) => p.near).toList();
+    final seen = _seenLost;
+    _seenLost = {for (final p in near) p.id};
+    if (seen == null) return;
+    for (final p in near.where((p) => !seen.contains(p.id))) {
+      toast(context, '🐾 Lost ${p.species == 'cat' ? 'cat' : p.species == 'dog' ? 'dog' : 'pet'} near you: ${p.petName} — last seen ${p.lastSeen}', ms: 6000);
+      NativeBridge.vibrate(const [150, 80, 150]);
+    }
   }
 
   void _closeOffer() {

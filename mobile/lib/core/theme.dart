@@ -27,6 +27,13 @@ class FP {
   static const veg = Color(0xFF3D8B37);
   static const nonveg = Color(0xFF9A3B26);
   static const whatsapp = Color(0xFF1C8A4A);
+  // pet helpline palette
+  static const olive = Color(0xFF3D5C3A);
+  static const oliveInk = Color(0xFF26331F);
+  static const beige = Color(0xFFEFE6D2);
+  static const beigeSoft = Color(0xFFE3D3AE);
+  static const warmWhite = Color(0xFFFFFBF3);
+  static const oliveLine = Color(0xFF7A7A5C);
 
   static const body = 'Nunito';
   static const displayFamily = 'Playfair Display';

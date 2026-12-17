@@ -13,4 +13,6 @@ class RiderRepository {
 
   /// → {ok, pay}
   Future<Map<String, dynamic>> deliver(String id, String otp) async => ((await _app.call('deliver', [id, otp])) as Map).cast<String, dynamic>();
+  Future<void> reportSighting({String? lostPetId, required String location, required String area, required String note, required String photo}) =>
+      _app.call('reportSighting', [{'lostPetId': lostPetId, 'location': location, 'area': area, 'note': note, 'photo': photo}]);
 }

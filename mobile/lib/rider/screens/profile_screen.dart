@@ -39,7 +39,7 @@ class RiderProfileScreen extends StatelessWidget {
           ]),
           const Divider(),
           kv('Vehicle', Flexible(child: Text(r.vehicle, textAlign: TextAlign.right, style: FP.bold))),
-          kv('Zone', Text('${db.settings.city} Central', style: FP.bold)),
+          kv('Area', Text((r.area ?? '').isNotEmpty ? r.area! : 'All of ${db.settings.city}', style: FP.bold)),
           kv('Driving licence', const FpBadge('Verified')),
           kv('Aadhaar KYC', const FpBadge('Verified')),
           kv('Food-safety training', const FpBadge('Completed')),

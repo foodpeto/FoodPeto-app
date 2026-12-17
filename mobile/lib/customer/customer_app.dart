@@ -10,6 +10,7 @@ import '../repositories/app_repository.dart';
 import '../routing/app_scope.dart';
 import 'customer_controller.dart';
 import 'screens/cart_screen.dart';
+import 'screens/helpline_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/menu_screen.dart';
 import 'screens/orders_screen.dart';
@@ -101,6 +102,7 @@ void openCart(BuildContext context) => Navigator.of(context).push(MaterialPageRo
 void openTrack(BuildContext context, String id) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => TrackScreen(id: id)));
 void openPlans(BuildContext context) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PlansScreen()));
 void openVets(BuildContext context) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const VetsScreen()));
+void openHelpline(BuildContext context) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const HelplineScreen()));
 void openAccessories(BuildContext context) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AccessoriesScreen()));
 void openServices(BuildContext context, ServiceKind kind) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ServicesScreen(kind)));
 

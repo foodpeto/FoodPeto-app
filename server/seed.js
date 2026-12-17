@@ -120,10 +120,21 @@ function seed() {
 }
 
 /** Vet partnership data (also adds the sample partners to databases created before this feature). */
+const DEFAULT_RESCUE_CONTACTS = [
+  { name: 'Pet Vet Go Dog Ambulance', phone: '8955713853', whatsapp: false },
+  { name: 'HIS', phone: '8107299711', whatsapp: true },
+  { name: 'HSL', phone: '7073766567', whatsapp: false },
+  { name: 'Sanjiv ji', phone: '9928398888', whatsapp: false },
+  { name: 'Karma NGO', phone: '7727882705', whatsapp: false },
+  { name: 'Go Nirvana', phone: '7851032328', whatsapp: false },
+];
 function ensureVets(st) {
   st.vets = st.vets || []; st.vetRequests = st.vetRequests || [];
   // groomer, trainer and kitchen-vendor partners (added by staff in the admin console — no samples)
   st.groomers = st.groomers || []; st.trainers = st.trainers || []; st.kitchens = st.kitchens || []; st.accessories = st.accessories || []; st.serviceRequests = st.serviceRequests || [];
+  // pet helpline: lost-pet reports and sightings (no samples), plus the rescue contacts shown to everyone
+  st.lostPets = st.lostPets || []; st.petSightings = st.petSightings || [];
+  if (!Array.isArray(st.settings.rescueContacts)) st.settings.rescueContacts = DEFAULT_RESCUE_CONTACTS.map((x) => ({ ...x }));
   if (st.meta.vetsSeeded) return; st.meta.vetsSeeded = true;
   const now = Date.now();
   st.vets.push(

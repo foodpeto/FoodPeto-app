@@ -110,24 +110,27 @@ class ServicePartner {
 
 /// Accessories seller as customers see it (name is the shop name).
 class AccessorySeller {
-  const AccessorySeller({required this.id, required this.name, required this.area, required this.items, required this.fee});
+  const AccessorySeller({required this.id, required this.name, required this.area, required this.items, required this.fee, this.prices = const {}});
   final String id, name, area;
   final List<String> items; // ticked items + comma-separated "other items"
-  final int fee; // average item price
+  final int fee; // lowest price (older sellers: their single average price)
+  final Map<String, int> prices; // price per item
+  int priceOf(String item) => prices[item] ?? fee;
   factory AccessorySeller.fromJson(Json j) => AccessorySeller(
         id: jStr(j['id']), name: jStr(j['name']), area: jStr(j['area']), fee: jInt(j['fee']),
+        prices: jMap(j['prices']).map((k, v) => MapEntry(k, jInt(v))),
         items: [...jStrList(j['specialties']), ...jStr(j['otherItems']).split(',').map((x) => x.trim()).where((x) => x.isNotEmpty)],
       );
 }
 
 class ServiceRequest {
   const ServiceRequest({required this.id, required this.kind, required this.partnerName, required this.petName, required this.petSpecies, required this.mode, required this.status, required this.createdAt,
-      this.item = '', this.qty = 1});
+      this.item = '', this.qty = 1, this.price = 0});
   final String id, kind, partnerName, petName, petSpecies, mode, status, item;
-  final int createdAt, qty;
+  final int createdAt, qty, price; // price: unit price when requested (accessories)
   factory ServiceRequest.fromJson(Json j) => ServiceRequest(
       id: jStr(j['id']), kind: jStr(j['kind']), partnerName: jStr(j['partnerName']), petName: jStr(j['petName']), petSpecies: jStr(j['petSpecies']),
-      mode: jStr(j['mode']), status: jStr(j['status'], 'new'), createdAt: jInt(j['createdAt']), item: jStr(j['item']), qty: jInt(j['qty'], 1));
+      mode: jStr(j['mode']), status: jStr(j['status'], 'new'), createdAt: jInt(j['createdAt']), item: jStr(j['item']), qty: jInt(j['qty'], 1), price: jInt(j['price']));
 }
 
 class VetRequest {
@@ -137,4 +140,20 @@ class VetRequest {
   factory VetRequest.fromJson(Json j) => VetRequest(
       id: jStr(j['id']), vetName: jStr(j['vetName']), petName: jStr(j['petName']), petSpecies: jStr(j['petSpecies']),
       mode: jStr(j['mode']), status: jStr(j['status'], 'new'), createdAt: jInt(j['createdAt']));
+}
+
+/// A missing-pet report (pet helpline). Public fields only — the owner's phone never reaches the apps.
+/// [mine] reports carry their [status] (open, found, closed, expired, hidden) and how many riders were [alerted].
+class LostPet {
+  const LostPet({required this.id, required this.petName, required this.species, required this.description, required this.lastSeen, required this.area,
+      required this.lastSeenAt, required this.photo, required this.createdAt, this.sightings = 0, this.mine = false, this.status = 'open', this.alerted = 0, this.near = false});
+  final String id, petName, species, description, lastSeen, area, photo, status;
+  final int lastSeenAt, createdAt, sightings, alerted;
+  final bool mine;
+  /// Partner app: the report is in the partner's own area.
+  final bool near;
+  factory LostPet.fromJson(Json j) => LostPet(
+      id: jStr(j['id']), petName: jStr(j['petName']), species: jStr(j['species'], 'dog'), description: jStr(j['description']), lastSeen: jStr(j['lastSeen']),
+      area: jStr(j['area']), lastSeenAt: jInt(j['lastSeenAt']), photo: jStr(j['photo']), createdAt: jInt(j['createdAt']), sightings: jInt(j['sightings']),
+      mine: jBool(j['mine']), status: jStr(j['status'], 'open'), alerted: jInt(j['alerted']), near: jBool(j['near']));
 }

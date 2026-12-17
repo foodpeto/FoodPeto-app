@@ -28,7 +28,7 @@
       <div class="au-switch">${link('logout', 'Sign out')}</div>`;
     if (S.mode === 'signup' && c.signup) return `<h2 class="au-title">${c.signup.title}</h2>${c.signup.intro ? `<p class="muted small au-intro">${c.signup.intro}</p>` : ''}
       <form id="auth-form" class="col au-form" data-kind="signup" novalidate>${c.signup.fields(S.values)}${email()}${pw('password', 'Create a password', { meter: true, ac: 'new-password' })}
-        <label class="au-terms"><input type="checkbox" name="terms" ${S.values.terms ? 'checked' : ''} required> <span>I agree to FoodPeto's Terms of Service and Privacy Policy</span></label>
+        <label class="au-terms"><input type="checkbox" name="terms" ${S.values.terms ? 'checked' : ''} required> <span>I agree to FoodPeto's <a href="https://foodpeto.com/terms-of-service/" target="_blank" rel="noopener noreferrer">Terms of Service</a> and <a href="https://foodpeto.com/privacy-policy/" target="_blank" rel="noopener noreferrer">Privacy Policy</a></span></label>
         ${btn(c.signup.submit)}</form>
       <div class="au-switch">Already have an account? ${link('login', 'Log in')}</div>`;
     if (S.mode === 'forgot') return `<h2 class="au-title">Forgot your password?</h2><p class="muted small au-intro">Enter your account email and we'll send you a 6-digit code to reset it.</p>

@@ -1,6 +1,9 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 
 import '../core/config.dart';
+import '../models/json.dart';
 import '../models/snapshot.dart';
 import '../services/api_client.dart';
 import '../services/live_updates.dart';
@@ -125,6 +128,11 @@ class AppRepository extends ChangeNotifier {
     await refresh();
     return r['result'];
   }
+
+  /// Uploads a JPEG/PNG photo (pet helpline) and returns its file name for use in actions.
+  Future<String> uploadPhoto(List<int> bytes) async => jStr((await api.post('/upload', {'data': base64Encode(bytes)}))['photo']);
+  /// Public URL of an uploaded photo.
+  String photoUrl(String name) => '$server/api/photo/${Uri.encodeComponent(name)}';
 
   // ---------------- auth (same endpoints and payloads as store.js) ----------------
   /// One login for every account type. Without [role] the server works out which account the email +

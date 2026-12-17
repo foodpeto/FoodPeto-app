@@ -44,4 +44,15 @@ class CustomerRepository {
       _app.call('requestService', [
         {'kind': kind, 'partnerId': partnerId, 'petId': petId, 'mode': mode, 'message': message, 'preferred': preferred, 'item': ?item, 'qty': ?qty}
       ]);
+
+  // ---------------- pet helpline ----------------
+  /// Returns `{id, alerted, area}` — [alerted] is the number of riders on duty in that area right now.
+  Future<Map<String, dynamic>> reportLostPet({required String petName, required String species, required String description, required String lastSeen,
+          required String area, required int hoursAgo, required String phone, required String photo}) async =>
+      ((await _app.call('reportLostPet', [
+        {'petName': petName, 'species': species, 'description': description, 'lastSeen': lastSeen, 'area': area, 'hoursAgo': hoursAgo, 'phone': phone, 'photo': photo}
+      ])) as Map).cast<String, dynamic>();
+  Future<void> closeLostPet(String id, String status) => _app.call('closeLostPet', [id, status]);
+  Future<void> reportSighting({String? lostPetId, required String location, required String area, required String note, required String photo}) =>
+      _app.call('reportSighting', [{'lostPetId': lostPetId, 'location': location, 'area': area, 'note': note, 'photo': photo}]);
 }

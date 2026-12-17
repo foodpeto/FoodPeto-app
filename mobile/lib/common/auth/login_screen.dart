@@ -1,4 +1,7 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../../core/config.dart';
 
 import '../../core/constants.dart';
 import '../../core/theme.dart';
@@ -26,6 +29,15 @@ class _LoginScreenState extends State<LoginScreen> {
   _Mode _mode = _Mode.login;
   bool _busy = false;
   bool _terms = false;
+  late final _termsTap = TapGestureRecognizer()..onTap = () => _openLegal(AppConfig.termsUrl);
+  late final _privacyTap = TapGestureRecognizer()..onTap = () => _openLegal(AppConfig.privacyUrl);
+
+  Future<void> _openLegal(String url) async {
+    final ok = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+    if (!ok && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not open $url')));
+    }
+  }
   String? _devCode;
   String _area = kAreas.first.name;
 
@@ -64,6 +76,8 @@ class _LoginScreenState extends State<LoginScreen> {
     for (final c in [_email, _password, _code, _name, _phone, _line, _ref, _vehicle, _licence]) {
       c.dispose();
     }
+    _termsTap.dispose();
+    _privacyTap.dispose();
     super.dispose();
   }
 
@@ -308,11 +322,20 @@ class _LoginScreenState extends State<LoginScreen> {
             onChanged: (v) => setState(() => _terms = v ?? false),
             contentPadding: EdgeInsets.zero,
             controlAffinity: ListTileControlAffinity.leading,
-            title: const Text("I agree to FoodPeto's Terms of Service and Privacy Policy", style: TextStyle(fontSize: 13)),
+            title: Text.rich(
+              TextSpan(style: const TextStyle(fontSize: 13), children: [
+                const TextSpan(text: "I agree to FoodPeto's "),
+                TextSpan(text: 'Terms of Service', style: _linkStyle, recognizer: _termsTap),
+                const TextSpan(text: ' and '),
+                TextSpan(text: 'Privacy Policy', style: _linkStyle, recognizer: _privacyTap),
+              ]),
+            ),
           ),
         ];
     }
   }
+
+  static const _linkStyle = TextStyle(color: FP.pine, fontWeight: FontWeight.w700, decoration: TextDecoration.underline);
 
   List<Widget> _links() {
     Widget row(String lead, List<(String, _Mode)> links) => Wrap(

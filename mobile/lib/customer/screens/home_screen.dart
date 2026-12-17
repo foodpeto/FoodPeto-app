@@ -224,6 +224,21 @@ class HomeScreen extends StatelessWidget {
         ),
       ])),
       _section(FpCard(
+        onTap: () => openHelpline(context),
+        color: FP.olive,
+        child: Row(children: [
+          const ExcludeSemantics(child: Text('🐕', style: TextStyle(fontSize: 40))),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('Lost a pet? Pet helpline', style: TextStyle(fontWeight: FontWeight.w800, color: FP.warmWhite)),
+              Text('Alert our riders, call rescue groups, see pets missing near you.', style: TextStyle(fontSize: 13, color: FP.warmWhite.withValues(alpha: .85))),
+            ]),
+          ),
+          const Icon(Icons.chevron_right, color: FP.warmWhite),
+        ]),
+      )),
+      _section(FpCard(
         onTap: () => openAccessories(context),
         gradient: const LinearGradient(colors: [FP.sage, Colors.white]),
         child: const Row(children: [

@@ -11,14 +11,14 @@
   const per = () => api.db.settings.referralsPerReward || 5;
 
   const NAV = [
-    ['Operations', [['dashboard', 'Dashboard', icons.chart], ['orders', 'Live orders', icons.orders, () => live().length], ['riders', 'Delivery partners', icons.bike]]],
+    ['Operations', [['dashboard', 'Dashboard', icons.chart], ['orders', 'Live orders', icons.orders, () => live().length], ['riders', 'Delivery partners', icons.bike], ['helpline', 'Pet helpline', icons.pin, () => (api.db.petSightings || []).filter((s) => s.status === 'new').length]]],
     ['Publishing', [['menu', 'Weekly menu', icons.cal, () => { const m = api.menu(FP.addWeeks(FP.weekKey(), 1)); return m && m.status === 'published' ? 0 : '!'; }], ['recipes', 'Recipe library', icons.book], ['offers', 'Offers & banners', icons.gift]]],
     ['Business', [['referrals', 'Referrals', icons.gift], ['plans', 'Meal plans', icons.plans], ['customers', 'Customers & pets', icons.user], ['vets', 'Vet partners', icons.users, () => (api.db.vetRequests || []).filter((r) => r.status === 'new').length],
       ['groomers', 'Pet groomers', icons.users, () => (api.db.serviceRequests || []).filter((r) => r.kind === 'groomer' && r.status === 'new').length],
       ['trainers', 'Pet trainers', icons.users, () => (api.db.serviceRequests || []).filter((r) => r.kind === 'trainer' && r.status === 'new').length],
       ['kitchens', 'Kitchen vendors', icons.users], ['accessories', 'Pet accessories', icons.users, () => (api.db.serviceRequests || []).filter((r) => r.kind === 'accessory' && r.status === 'new').length], ['staff', 'Staff & access', icons.users], ['settings', 'Settings', icons.cog]]],
   ];
-  const TITLES = { dashboard: 'Dashboard', orders: 'Live orders', riders: 'Delivery partners', menu: 'Weekly menu publisher', recipes: 'Recipe library', offers: 'Offers & banners', referrals: 'Referral program', plans: 'Meal plans & subscriptions', customers: 'Customers & pets', vets: 'Vet partners', groomers: 'Pet groomers', trainers: 'Pet trainers', kitchens: 'Kitchen vendors', accessories: 'Pet accessories', staff: 'Staff & access', settings: 'Settings' };
+  const TITLES = { dashboard: 'Dashboard', orders: 'Live orders', riders: 'Delivery partners', helpline: 'Pet helpline', menu: 'Weekly menu publisher', recipes: 'Recipe library', offers: 'Offers & banners', referrals: 'Referral program', plans: 'Meal plans & subscriptions', customers: 'Customers & pets', vets: 'Vet partners', groomers: 'Pet groomers', trainers: 'Pet trainers', kitchens: 'Kitchen vendors', accessories: 'Pet accessories', staff: 'Staff & access', settings: 'Settings' };
   // What each staff role can open (the server enforces the same rules on every action).
   const ROLE_INFO = { owner: 'Everything, including staff accounts', manager: 'Everything except staff accounts', kitchen: 'Orders, partners on duty, weekly menu and recipes' };
   const KITCHEN_PAGES = ['dashboard', 'orders', 'riders', 'menu', 'recipes', 'settings'];
@@ -186,12 +186,65 @@
         <div class="kv"><span class="muted">Today</span><b>${today.length} trips · ${money(today.reduce((a, o) => a + o.riderPay + (o.tip || 0), 0))}</b></div>
         <div class="kv"><span class="muted">All time</span><b>${done.length} trips</b></div>
         <div class="kv"><span class="muted">Rating</span><b>${r.rating} ★</b></div>
+        <div class="kv"><span class="muted">Area</span><select class="input" style="padding:4px 8px;width:auto" data-onchange="rider-area" data-id="${r.id}" aria-label="Area for ${esc(r.name)}"><option value="" ${r.area ? '' : 'selected'}>All areas</option>${FP.AREAS.map((a) => `<option ${r.area === a.name ? 'selected' : ''}>${a.name}</option>`).join('')}</select></div>
         ${active ? `<div class="alert warn" style="margin-top:10px;padding:10px 12px;font-size:13px">#${active.id} → ${esc(active.address.area)} · ${FP.STATUS[active.status].short}</div>` : ''}
         <div class="kv"><span class="muted">Login</span><span class="small">${r.hasLogin ? esc(r.email || '') : '<span class="badge b-line">No login</span>'}</span></div>
         <div class="row wrap" style="margin-top:10px"><button class="btn btn-ghost btn-sm grow" data-act="rider-toggle" data-id="${r.id}">${r.online ? 'Set offline' : 'Set online'}</button>
         ${isManager() ? `${r.hasLogin ? `<button class="btn btn-ghost btn-sm" data-act="reset-pw" data-role="rider" data-id="${r.id}" data-name="${esc(r.name)}">Reset password</button>` : ''}<button class="btn btn-ghost btn-sm" data-act="rider-status" data-id="${r.id}" data-v="suspended">Pause</button>` : ''}</div></div>`;
     }).join('')}</div>
       ${inactive.length ? `<h3 style="margin:24px 0 10px">Paused & rejected</h3><div class="card panel"><table class="table"><tbody>${inactive.map((r) => `<tr><td><b>${esc(r.name)}</b><div class="tiny muted">${esc(r.email || '')} · +91 ${esc(r.phone)}</div></td><td><span class="badge ${r.status === 'rejected' ? 'b-danger' : 'b-mustard'}">${r.status}</span>${r.statusReason ? `<div class="tiny muted">${esc(r.statusReason)}</div>` : ''}</td><td style="text-align:right">${isManager() ? `<button class="btn btn-ghost btn-sm" data-act="rider-status" data-id="${r.id}" data-v="approved">${r.status === 'rejected' ? 'Approve' : 'Reactivate'}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : ''}`;
+  }
+
+  // ---------- Pet helpline: missing-pet reports, sightings and the rescue contacts customers see ----------
+  const LOST_STATUS = { open: 'Missing', found: 'Found 🎉', closed: 'Closed' };
+  const SPECIES = { dog: '🐶 Dog', cat: '🐱 Cat', other: '🐾 Other' };
+  const photoUrl = (p) => `/api/photo/${encodeURIComponent(p)}`;
+  const thumb = (p, size = 52) => p ? `<a href="${photoUrl(p)}" target="_blank" rel="noopener"><img src="${photoUrl(p)}" alt="Photo" style="width:${size}px;height:${size}px;object-fit:cover;border-radius:10px;display:block"></a>` : `<span class="avatar" style="width:${size}px;height:${size}px;border-radius:10px;background:var(--cream-soft)">🐾</span>`;
+  function Helpline() {
+    const db = api.db; const reports = (db.lostPets || []).slice().sort((a, b) => b.createdAt - a.createdAt);
+    const sightings = (db.petSightings || []).slice().sort((a, b) => b.createdAt - a.createdAt);
+    const live = (p) => p.status === 'open' && !p.hidden && Date.now() - p.createdAt < 14 * 864e5;
+    const onDuty = db.riders.filter((r) => (r.status || 'approved') === 'approved' && r.online);
+    const kpi = (l, v, d, tone = 'var(--pine)') => `<div class="card kpi"><div class="l">${l}</div><div class="v">${v}</div><div class="d" style="color:${tone}">${d}</div></div>`;
+    const contacts = db.settings.rescueContacts || [];
+    return `<p class="small muted" style="margin-bottom:14px">Pet parents report a missing pet from the customer app. It is shown to customers and to delivery partners (alert for partners whose area matches) for 14 days, without the owner's phone. Sightings from customers and partners land here — call the owner and help them reach their pet.</p>
+      <div class="kpis">${kpi('Missing now', reports.filter(live).length, `${reports.filter((p) => p.status === 'found').length} found so far`)}${kpi('New sightings', sightings.filter((s) => s.status === 'new').length, `${sightings.length} in total`, 'var(--mustard-deep)')}${kpi('Partners on duty', onDuty.length, 'see lost-pet alerts live')}</div>
+      <div class="card panel" style="margin-top:16px"><h3>Sightings</h3>
+        <div class="tbl-wrap"><table class="table"><thead><tr><th></th><th>Pet</th><th>Where</th><th>Note</th><th>Reported by</th><th>When</th><th>Status</th></tr></thead><tbody>
+        ${sightings.map((s) => { const lp = reports.find((p) => p.id === s.lostPetId); return `<tr><td>${thumb(s.photo, 44)}</td>
+          <td>${lp ? `<b>${esc(lp.petName)}</b><div class="tiny muted">Owner ${esc(lp.ownerName)} · ${lp.phone ? `<a href="tel:+91${esc(lp.phone)}">+91 ${esc(lp.phone)}</a>` : '—'}</div>` : '<span class="badge b-info">Spotted a lost pet</span>'}</td>
+          <td>${esc(s.location)}${s.area ? `<div class="tiny muted">${esc(s.area)}</div>` : ''}</td><td class="small">${esc(s.note || '—')}</td>
+          <td>${esc(s.reporterName)} <span class="tiny muted">(${s.reporterRole === 'rider' ? 'partner' : 'customer'})</span><div class="tiny">${s.phone ? `<a href="tel:+91${esc(s.phone)}">+91 ${esc(s.phone)}</a>` : ''}</div></td>
+          <td class="small">${timeAgo(s.createdAt)}</td>
+          <td><select class="input" style="padding:6px 8px;width:auto" data-onchange="sighting-status" data-id="${s.id}" aria-label="Status"><option value="new" ${s.status === 'new' ? 'selected' : ''}>New</option><option value="handled" ${s.status === 'handled' ? 'selected' : ''}>Handled</option></select></td></tr>`; }).join('') || '<tr><td colspan="7" class="muted">No sightings yet.</td></tr>'}
+        </tbody></table></div></div>
+      <div class="card panel" style="margin-top:16px"><h3>Missing-pet reports</h3>
+        <div class="tbl-wrap"><table class="table"><thead><tr><th></th><th>Pet</th><th>Owner</th><th>Last seen</th><th>Alert</th><th>Sightings</th><th>Status</th><th></th></tr></thead><tbody>
+        ${reports.map((p) => `<tr style="${live(p) ? '' : 'opacity:.7'}"><td>${thumb(p.photo, 44)}</td>
+          <td><b>${esc(p.petName)}</b> <span class="tiny muted">${SPECIES[p.species] || ''}</span>${p.description ? `<div class="tiny muted">${esc(p.description)}</div>` : ''}</td>
+          <td>${esc(p.ownerName)}<div class="tiny">${p.phone ? `<a href="tel:+91${esc(p.phone)}">+91 ${esc(p.phone)}</a>` : '—'}</div></td>
+          <td>${esc(p.lastSeen)}<div class="tiny muted">${esc(p.area)} · ${timeAgo(p.lastSeenAt)}</div></td>
+          <td class="small">${p.alertedRiders || 0} on duty${p.hidden ? '<div><span class="badge b-danger">Hidden</span></div>' : ''}${p.status === 'open' && !live(p) && !p.hidden ? '<div><span class="badge b-line">Expired</span></div>' : ''}</td>
+          <td>${p.sightings || 0}</td>
+          <td><select class="input" style="padding:6px 8px;width:auto" data-onchange="lost-status" data-id="${p.id}" aria-label="Status">${Object.entries(LOST_STATUS).map(([k, l]) => `<option value="${k}" ${p.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select></td>
+          <td><button class="btn btn-ghost btn-sm" data-act="lost-hide" data-id="${p.id}" data-v="${p.hidden ? '0' : '1'}">${p.hidden ? 'Show' : 'Hide'}</button></td></tr>`).join('') || '<tr><td colspan="8" class="muted">No reports yet.</td></tr>'}
+        </tbody></table></div></div>
+      <div class="card panel" style="margin-top:16px"><div class="row between"><h3>Rescue contacts</h3><button class="btn btn-ghost btn-sm" data-act="rescue-edit">${icons.edit || '✏️'} Edit</button></div>
+        <p class="small muted">Shown on the Pet helpline screen. Customers tap to call (or open WhatsApp).</p>
+        ${contacts.map((c) => `<div class="kv"><span>${esc(c.name)}</span><span>+91 ${esc(c.phone)}${c.whatsapp ? ' · <span class="badge b-sage">WhatsApp call</span>' : ''}</span></div>`).join('') || '<p class="muted small">No contacts.</p>'}
+        <p class="tiny muted" style="margin-top:10px">The helpline number in the header is the support number in Settings (+91 ${esc(db.settings.phone || '')}).</p></div>`;
+  }
+  function rescueModal() {
+    const list = (api.db.settings.rescueContacts || []).slice();
+    const row = (c = {}) => `<div class="row rc-row" style="gap:8px;margin-bottom:8px"><input class="input grow" name="n" value="${esc(c.name || '')}" placeholder="Name" aria-label="Name"><input class="input" style="width:150px" name="p" value="${esc(c.phone || '')}" inputmode="numeric" maxlength="10" placeholder="10-digit number" aria-label="Phone"><label class="chip" style="white-space:nowrap"><input type="checkbox" name="w" ${c.whatsapp ? 'checked' : ''}> WhatsApp</label></div>`;
+    formModal(`<h2 style="font-size:24px;margin-bottom:6px">Rescue contacts</h2><p class="small muted" style="margin-bottom:12px">Leave a row empty to remove it. Tick WhatsApp if the number takes WhatsApp calls only.</p>
+      <div id="rc-rows">${[...list, {}, {}].map(row).join('')}</div><button type="button" class="link small" onclick="this.previousElementSibling.insertAdjacentHTML('beforeend', this.dataset.row)" data-row="${esc(row())}">+ Add another contact</button>`,
+    async () => {
+      const rows = [...document.querySelectorAll('#rc-rows .rc-row')].map((r) => ({ name: r.querySelector('[name=n]').value.trim(), phone: r.querySelector('[name=p]').value.replace(/\D/g, ''), whatsapp: r.querySelector('[name=w]').checked })).filter((r) => r.name || r.phone);
+      const bad = rows.find((r) => !r.name || !/^[6-9]\d{9}$/.test(r.phone));
+      if (bad) { toast(bad.name ? `Enter a valid 10-digit number for ${esc(bad.name)}` : 'Every contact needs a name'); return false; }
+      const ok = await api.call('saveRescueContacts', rows); if (ok) toast('Rescue contacts saved'); return ok;
+    });
   }
 
   const VET_SPECIALTIES = ['Dogs', 'Cats', 'Nutrition', 'Vaccination', 'Skin & allergy', 'Surgery', 'Dental', 'Emergency 24×7'];
@@ -270,8 +323,37 @@
       modeLabel: 'Supply', modes: { pickup: '📦 We pick up from kitchen', delivery: '🚚 Vendor delivers to us' }, feeLabel: 'Cost per meal to FoodPeto (₹)', fee: 120 },
     accessory: { coll: 'accessories', label: 'Accessories vendor', plural: 'accessories vendors', emoji: '🧸', public: false, shop: true, reqTitle: 'Purchase requests', nameLabel: "Seller's name", namePh: 'e.g. Amit Jain', addrLabel: 'Shop / warehouse address', hoursLabel: 'Shop hours',
       specLabel: 'Items sold', specialties: ['Toys', 'Grooming kits', 'Customized nameplates', 'Pet beds', 'Collars & leashes', 'Harnesses', 'Bowls & feeders', 'Clothing & costumes', 'Carriers & crates', 'Chews & bones', 'Cat scratchers', 'Litter & litter boxes', 'Shampoo & care', 'Training aids'],
-      defSpec: ['Toys', 'Pet beds'], modeLabel: 'Order fulfilment', modes: { pickup: '📦 We pick up from shop', delivery: '🚚 Vendor delivers to us', ship: '📮 Ships direct to customer' }, feeLabel: 'Average item price (₹)', fee: 500 },
+      defSpec: ['Toys', 'Pet beds'], modeLabel: 'Order fulfilment', modes: { pickup: '📦 We pick up from shop', delivery: '🚚 Vendor delivers to us', ship: '📮 Ships direct to customer' }, fee: 0 },
   };
+  // Accessories: every item a seller stocks (ticked + "other items") and its own price.
+  const accItems = (v) => [...(v.specialties || []), ...String(v.otherItems || '').split(',').map((x) => x.trim()).filter(Boolean)];
+  const accPrice = (v, item) => (v.prices && v.prices[item]) || v.fee || 0;
+  const accRange = (v) => { const p = accItems(v).map((x) => accPrice(v, x)).filter(Boolean); if (!p.length) return '—'; const lo = Math.min(...p), hi = Math.max(...p); return lo === hi ? money(lo) : `${money(lo)}–${money(hi)}`; };
+  const accOtherRow = (name = '', price = '') => `<div class="row" style="gap:8px;margin-bottom:6px"><input class="input grow" name="on" value="${esc(name)}" placeholder="Item name, e.g. Raincoat" maxlength="40" aria-label="Other item name"><input class="input" style="width:120px" type="number" min="1" name="op" value="${esc(String(price))}" placeholder="₹ price" aria-label="Other item price"></div>`;
+  window.FP_accOtherRow = () => accOtherRow(); // used by the form's "+ Add another item" button
+  function accItemsField(K, v) {
+    const ticked = (s) => v.specialties.includes(s);
+    const others = String(v.otherItems || '').split(',').map((x) => x.trim()).filter(Boolean);
+    return `<div class="field full"><label>${K.specLabel} — tick each item and enter its price (₹)</label>
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px">${K.specialties.map((s) => `<div class="row" style="gap:8px;border:1px solid var(--line);border-radius:12px;padding:6px 8px 6px 12px">
+          <label class="row grow small semibold" style="gap:8px"><input type="checkbox" name="sp" value="${esc(s)}" ${ticked(s) ? 'checked' : ''}> ${esc(s)}</label>
+          <input class="input" style="width:96px;padding:6px 8px" type="number" min="1" name="pr:${esc(s)}" value="${ticked(s) ? accPrice(v, s) || '' : ''}" placeholder="₹" aria-label="${esc(s)} price"></div>`).join('')}</div></div>
+      <div class="field full"><label>Other items & prices</label><div>${others.map((n) => accOtherRow(n, accPrice(v, n))).join('')}${accOtherRow()}${accOtherRow()}</div>
+        <button type="button" class="link small" style="align-self:flex-start" onclick="this.previousElementSibling.insertAdjacentHTML('beforeend', window.FP_accOtherRow())">+ Add another item</button></div>`;
+  }
+  /** Reads the accessories item/price inputs; returns null (after a toast) when a price is missing. */
+  function accReadItems(f) {
+    const prices = {};
+    for (const s of f.getAll('sp')) { const p = Number(f.get('pr:' + s)); if (!(p > 0)) { toast(`Enter a price for ${s}`); return null; } prices[s] = Math.round(p); }
+    const names = f.getAll('on'); const ps = f.getAll('op'); const other = [];
+    for (let i = 0; i < names.length; i++) {
+      const n = String(names[i]).replace(/,/g, ' ').trim(); if (!n) continue;
+      const p = Number(ps[i]); if (!(p > 0)) { toast(`Enter a price for ${n}`); return null; }
+      if (!other.includes(n) && !prices[n]) { other.push(n); prices[n] = Math.round(p); }
+    }
+    if (!Object.keys(prices).length) { toast('Add at least one item with its price'); return null; }
+    return { prices, otherItems: other.join(', ') };
+  }
   function Partners(kind) {
     const K = PARTNER_KINDS[kind]; const db = api.db; const list = db[K.coll] || [];
     const reqs = (db.serviceRequests || []).filter((r) => r.kind === kind).sort((a, b) => b.createdAt - a.createdAt);
@@ -281,7 +363,7 @@
     const active = list.filter((v) => v.status === 'active');
     const intro = K.public
       ? `${K.emoji} <span>Partner ${K.plural} appear in the customer app under <b>Account → Pet ${K.plural}</b>. Pet parents see the services, fee and FoodPeto discount and can request a ${K.reqWord} — requests land here for your team to follow up.</span>`
-      : kind === 'accessory' ? `${K.emoji} <span>Items from sellers marked <b>Show in app</b> appear in the customer app under <b>Home → Buy pet accessories</b>. Customers see the shop name, area, items and average price — never the seller's phone, GSTIN or your commission. Buy requests land here for your team to arrange.</span>`
+      : kind === 'accessory' ? `${K.emoji} <span>Items from sellers marked <b>Show in app</b> appear in the customer app under <b>Home → Buy pet accessories</b>. Customers see the shop name, area, items and each item's price — never the seller's phone, GSTIN or your commission. Buy requests land here for your team to arrange.</span>`
       : `${K.emoji} <span>Kitchen vendors are private to your team — customers never see them. Keep their capacity, cost and FSSAI licence here so you can plan extra cooking.</span>`;
     const kpis = K.public
       ? kpi(`Active ${K.plural}`, active.length, `${active.filter((v) => v.visible).length} shown to customers`) + kpi('New requests', open, 'waiting for a call back') + kpi('Requests (30 days)', month.length, `${month.filter((r) => r.status === 'booked').length} booked`) + kpi('Avg customer discount', list.length ? Math.round(list.reduce((a, v) => a + v.discountPct, 0) / list.length) + '%' : '—', 'on their fees')
@@ -290,7 +372,7 @@
     const reqTable = !K.public && !K.shop ? '' : `<div class="card panel" style="margin-top:16px"><div class="row between"><h3>${K.reqTitle}</h3><span class="small muted">Call the pet parent, then update the status</span></div>
         <div class="tbl-wrap"><table class="table"><thead><tr><th>Pet parent</th><th>Pet</th><th>${K.shop ? 'Seller' : K.label}</th><th>${K.shop ? 'Item' : 'Where'}</th><th>Message</th><th>Requested</th><th>Status</th></tr></thead><tbody>
         ${reqs.map((r) => `<tr><td><b>${esc(r.customerName)}</b><div class="tiny muted"><a class="link" href="tel:+91${esc(r.phone)}">+91 ${esc(r.phone)}</a></div></td><td>${r.petSpecies === 'cat' ? '🐱' : '🐶'} ${esc(r.petName)}<div class="tiny muted">${esc(r.petBreed || '')}</div></td>
-          <td class="small"><b>${esc(r.partnerName)}</b></td><td class="small">${K.shop ? `<b>${esc(r.item || '')}</b> × ${r.qty || 1}` : K.modes[r.mode] || esc(r.mode)}${r.preferred ? `<div class="tiny muted">${esc(r.preferred)}</div>` : ''}</td>
+          <td class="small"><b>${esc(r.partnerName)}</b></td><td class="small">${K.shop ? `<b>${esc(r.item || '')}</b> × ${r.qty || 1}${r.price ? `<div class="tiny muted">${money(r.price)} each · ${money(r.price * (r.qty || 1))}</div>` : ''}` : K.modes[r.mode] || esc(r.mode)}${r.preferred ? `<div class="tiny muted">${esc(r.preferred)}</div>` : ''}</td>
           <td class="small" style="max-width:260px">${esc(r.message) || '<span class="muted">—</span>'}</td><td class="small muted">${timeAgo(r.createdAt)}</td>
           <td><select class="input" style="padding:6px 8px;width:auto" data-onchange="svc-req" data-id="${r.id}" aria-label="Status">${Object.entries(REQ_STATUS).map(([k, [l]]) => `<option value="${k}" ${r.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select></td></tr>`).join('') || '<tr><td colspan="7" class="muted">No requests yet.</td></tr>'}
         </tbody></table></div></div>`;
@@ -301,7 +383,7 @@
       <div class="grid3">${list.map((v) => `<div class="card rider-card" style="${v.status === 'paused' ? 'opacity:.6' : ''}">
         <div class="row"><span class="avatar" style="background:var(--sage);color:var(--pine)">${K.emoji}</span><div class="grow"><b>${esc(v.name)}</b><div class="small muted">${kind === 'kitchen' && v.kitchenName ? esc(v.kitchenName) + ' · ' : ''}${kind === 'accessory' && v.shopName ? esc(v.shopName) + ' · ' : ''}${v.experienceYears} yr${v.experienceYears === 1 ? '' : 's'} experience</div></div>
           <span class="badge ${badge(v)[1]}">${badge(v)[0]}</span></div>
-        <div class="row wrap" style="gap:4px;margin-top:8px">${v.specialties.map((s) => `<span class="badge b-line">${esc(s)}</span>`).join('')}</div>
+        <div class="row wrap" style="gap:4px;margin-top:8px">${kind === 'accessory' ? accItems(v).map((s) => `<span class="badge b-line">${esc(s)} · ${money(accPrice(v, s))}</span>`).join('') : v.specialties.map((s) => `<span class="badge b-line">${esc(s)}</span>`).join('')}</div>
         <div class="divider"></div>
         <div class="kv"><span class="muted">Area</span><span>${esc(v.area || '—')}</span></div>
         <div class="kv"><span class="muted">Phone</span><a class="link" href="tel:+91${esc(v.phone)}">+91 ${esc(v.phone)}</a></div>
@@ -309,8 +391,7 @@
         ${K.public ? `<div class="kv"><span class="muted">Fee · customer discount</span><b>${money(v.fee)} · ${v.discountPct}% off</b></div>
         <div class="kv"><span class="muted">FoodPeto commission</span><b>${v.commissionPct}%</b></div>
         <div class="kv"><span class="muted">Requests</span><span>${reqs.filter((r) => r.partnerId === v.id).length} total · ${reqs.filter((r) => r.partnerId === v.id && r.status === 'booked').length} booked</span></div>`
-        : kind === 'accessory' ? `${v.otherItems ? `<div class="kv"><span class="muted">Also sells</span><span class="small">${esc(v.otherItems)}</span></div>` : ''}
-        <div class="kv"><span class="muted">Avg price · min order</span><b>${money(v.fee)} · ${v.minOrder ? money(v.minOrder) : 'none'}</b></div>
+        : kind === 'accessory' ? `<div class="kv"><span class="muted">Price range · min order</span><b>${accRange(v)} · ${v.minOrder ? money(v.minOrder) : 'none'}</b></div>
         <div class="kv"><span class="muted">FoodPeto commission</span><b>${v.commissionPct}%</b></div>
         <div class="kv"><span class="muted">GSTIN</span><span class="small">${esc(v.gstin || '—')}</span></div>
         <div class="kv"><span class="muted">Buy requests</span><span>${reqs.filter((r) => r.partnerId === v.id).length} total · ${reqs.filter((r) => r.partnerId === v.id && r.status === 'booked').length} confirmed</span></div>`
@@ -331,8 +412,7 @@
       ? `<div class="field"><label>${K.feeLabel}</label><input class="input" type="number" min="0" name="fee" value="${v.fee}"></div>
       <div class="field"><label>Discount for FoodPeto customers (%)</label><input class="input" type="number" min="0" max="100" name="discountPct" value="${v.discountPct}"></div>
       <div class="field"><label>FoodPeto commission (%)</label><input class="input" type="number" min="0" max="100" name="commissionPct" value="${v.commissionPct}"><span class="tiny muted">Private — never shown to customers</span></div>`
-      : kind === 'accessory' ? `<div class="field"><label>${K.feeLabel}</label><input class="input" type="number" min="0" name="fee" value="${v.fee}"></div>
-      <div class="field"><label>Minimum order value (₹)</label><input class="input" type="number" min="0" name="minOrder" value="${v.minOrder || 0}"></div>
+      : kind === 'accessory' ? `<div class="field"><label>Minimum order value (₹)</label><input class="input" type="number" min="0" name="minOrder" value="${v.minOrder || 0}"></div>
       <div class="field"><label>FoodPeto commission on sales (%)</label><input class="input" type="number" min="0" max="100" name="commissionPct" value="${v.commissionPct}"></div>
       <div class="field"><label>GST number (GSTIN)</label><input class="input" name="gstin" value="${esc(v.gstin || '')}" maxlength="15" placeholder="15-character GSTIN" style="text-transform:uppercase"></div>`
       : `<div class="field"><label>${K.feeLabel}</label><input class="input" type="number" min="0" name="fee" value="${v.fee}"></div>
@@ -348,8 +428,7 @@
       <div class="field"><label>Area</label><input class="input" name="area" value="${esc(v.area)}" placeholder="e.g. Malviya Nagar"></div>
       <div class="field"><label>${K.hoursLabel}</label><input class="input" name="hours" value="${esc(v.hours)}" placeholder="e.g. Mon–Sat · 10 AM – 8 PM"></div>
       <div class="field full"><label>${K.addrLabel}</label><input class="input" name="address" value="${esc(v.address)}"></div>
-      <div class="field full"><label>${K.specLabel}</label><div class="row wrap">${K.specialties.map((s) => `<label class="chip"><input type="checkbox" name="sp" value="${esc(s)}" ${v.specialties.includes(s) ? 'checked' : ''}> ${esc(s)}</label>`).join('')}</div></div>
-      ${kind === 'accessory' ? `<div class="field full"><label>Other items</label><input class="input" name="otherItems" value="${esc(v.otherItems || '')}" placeholder="Anything not listed above, e.g. raincoats, GPS tags, aquarium supplies"></div>` : ''}
+      ${kind === 'accessory' ? accItemsField(K, v) : `<div class="field full"><label>${K.specLabel}</label><div class="row wrap">${K.specialties.map((s) => `<label class="chip"><input type="checkbox" name="sp" value="${esc(s)}" ${v.specialties.includes(s) ? 'checked' : ''}> ${esc(s)}</label>`).join('')}</div></div>`}
       <div class="field full"><label>${K.modeLabel}</label><div class="row wrap">${Object.entries(K.modes).map(([k, l]) => `<label class="chip"><input type="checkbox" name="md" value="${k}" ${v.modes.includes(k) ? 'checked' : ''}> ${l}</label>`).join('')}</div></div>
       ${pricing}
       <div class="field"><label>Status</label><select class="input" name="status"><option value="active" ${v.status === 'active' ? 'selected' : ''}>Active</option><option value="paused" ${v.status === 'paused' ? 'selected' : ''}>Paused</option></select></div>
@@ -358,8 +437,9 @@
       ${K.public || K.shop ? `<div class="field full"><label class="row" style="gap:8px"><input type="checkbox" name="visible" ${v.visible ? 'checked' : ''}> Show this ${K.label.toLowerCase()} to customers in the app</label></div>` : ''}
       <div class="field full"><label>Internal notes</label><textarea class="input" name="notes" placeholder="Agreement terms, contact person… (staff only)">${esc(v.notes)}</textarea></div></div>`,
     async (f) => {
-      const d = Object.fromEntries(f);
-      const ok = await api.call('savePartner', kind, { ...d, id: v.id, specialties: f.getAll('sp'), modes: f.getAll('md'), visible: f.get('visible') === 'on' });
+      const d = Object.fromEntries([...f].filter(([k]) => !/^(pr:|on$|op$)/.test(k)));
+      const items = kind === 'accessory' ? accReadItems(f) : {}; if (!items) return false;
+      const ok = await api.call('savePartner', kind, { ...d, ...items, id: v.id, specialties: f.getAll('sp'), modes: f.getAll('md'), visible: f.get('visible') === 'on' });
       if (ok) toast(`${K.label} ${id ? 'updated' : 'added'} ${K.emoji}`); return !!ok;
     });
   }
@@ -503,7 +583,8 @@
       <div class="field"><label>Email *</label><input class="input" type="email" name="email" required placeholder="Used to log in"></div>
       <div class="field"><label>Mobile number *</label><input class="input" name="phone" inputmode="numeric" maxlength="10" required placeholder="10 digits"></div>
       <div class="field"><label>Vehicle</label><input class="input" name="vehicle" placeholder="e.g. Honda Activa · RJ14 AB 1234"></div>
-      <div class="field"><label>Driving licence no.</label><input class="input" name="licence"></div></div>
+      <div class="field"><label>Driving licence no.</label><input class="input" name="licence"></div>
+      <div class="field"><label>Usual area</label><select class="input" name="area"><option value="">All areas</option>${FP.AREAS.map((a) => `<option>${a.name}</option>`).join('')}</select><span class="tiny muted">They get lost-pet alerts for this area</span></div></div>
       <p class="small muted" style="margin-top:10px">You'll get a temporary password to share with them. They're approved straight away.</p>`,
     async (f) => { const r = await api.call('addRider', Object.fromEntries(f)); if (r) setTimeout(() => showTemp('Partner added', r.email, r.tempPassword, f.get('name')), 50); return !!r; });
   const staffModal = () => formModal(`<h2 style="font-size:24px;margin-bottom:14px">Add staff member</h2><div class="form-grid">
@@ -524,7 +605,7 @@
     if (!S.seen) S.seen = new Set(api.db.orders.map((o) => o.id));
     let { name, arg } = route(); if (!canSee(name)) name = 'dashboard';
     const y = window.scrollY; const focused = document.activeElement && document.activeElement.id;
-    const pages = { dashboard: Dashboard, orders: Orders, riders: Riders, menu: () => Menu(arg), recipes: Recipes, offers: Offers, referrals: Referrals, plans: Plans, customers: Customers, vets: Vets, groomers: () => Partners('groomer'), trainers: () => Partners('trainer'), kitchens: () => Partners('kitchen'), accessories: () => Partners('accessory'), staff: Staff, settings: Settings };
+    const pages = { dashboard: Dashboard, orders: Orders, riders: Riders, helpline: Helpline, menu: () => Menu(arg), recipes: Recipes, offers: Offers, referrals: Referrals, plans: Plans, customers: Customers, vets: Vets, groomers: () => Partners('groomer'), trainers: () => Partners('trainer'), kitchens: () => Partners('kitchen'), accessories: () => Partners('accessory'), staff: Staff, settings: Settings };
     const st = api.db.settings; const pendingApps = api.db.riders.filter((r) => r.status === 'pending').length;
     app.innerHTML = `<div class="shell"><aside class="side">${UI.logo('Admin')}
       ${NAV.map(([g, items]) => { const vis = items.filter(([id]) => canSee(id)); return vis.length ? `<div class="grp">${g}</div>${vis.map(([id, l, ic, cnt]) => { const c = id === 'riders' ? pendingApps : cnt && cnt(); return `<a href="#/${id}" class="${name === id ? 'on' : ''}">${ic}${l}${c ? `<span class="cnt">${c}</span>` : ''}</a>`; }).join('')}` : ''; }).join('')}
@@ -544,6 +625,8 @@
     async kitchen() { const open = !api.db.settings.kitchenOpen; if (await api.call('updateSettings', { kitchenOpen: open })) toast(open ? 'Kitchen is open for orders' : 'Kitchen closed — same-day orders paused'); },
     async advance(el) { const r = await api.call('advance', el.dataset.id); if (r) toast(r.status === 'cooking' ? `#${el.dataset.id} accepted — cooking started` : `#${el.dataset.id} packed & ready for pickup`); },
     async cancel(el) { if (confirm('Reject this order? The customer will be refunded.') && await api.call('setOrderStatus', el.dataset.id, 'cancelled')) toast('Order rejected'); },
+    async 'lost-hide'(el) { const hide = el.dataset.v === '1'; if ((!hide || confirm('Hide this report from customers and riders? The owner still sees it.')) && await api.call('setLostPetHidden', el.dataset.id, hide)) toast(hide ? 'Report hidden' : 'Report is public again'); },
+    'rescue-edit'() { rescueModal(); },
     'rider-toggle'(el) { const r = api.rider(el.dataset.id); api.call('setRiderOnline', r.id, !r.online); },
     'new-rider'() { riderModal(); },
     wk(el) { const d = +el.dataset.d; if (S.dirty && !confirm('Discard unsaved menu changes?')) return; S.draft = null; location.hash = `#/menu/${d === 0 ? FP.weekKey() : FP.addWeeks(S.week, d)}`; },
@@ -614,6 +697,9 @@
     if (k === 'plan' && await api.call('updatePlan', t.dataset.id, { [t.dataset.k]: +t.value })) toast('Plan updated');
     if (k === 'vet-req' && await api.call('setVetRequestStatus', t.dataset.id, t.value)) toast('Request updated');
     if (k === 'svc-req' && await api.call('setServiceRequestStatus', t.dataset.id, t.value)) toast('Request updated');
+    if (k === 'rider-area' && await api.call('setRiderArea', t.dataset.id, t.value)) toast('Area updated');
+    if (k === 'lost-status' && await api.call('setLostPetStatus', t.dataset.id, t.value)) toast('Report updated');
+    if (k === 'sighting-status' && await api.call('setSightingStatus', t.dataset.id, t.value)) toast('Sighting updated');
     if (k === 'staff-role') { if (await api.call('updateStaff', t.dataset.id, { role: t.value })) toast('Role updated'); else render(true); }
   });
   document.body.addEventListener('input', (e) => {

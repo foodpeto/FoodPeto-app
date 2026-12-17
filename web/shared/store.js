@@ -8,7 +8,7 @@
   const L = window.FPLogic;
   const ROLE = window.FP_ROLE || 'customer';
   const TOKEN_KEY = 'foodpeto.token.' + ROLE;
-  const blank = () => ({ rev: -1, recipes: [], menus: {}, plans: [], coupons: [], banners: [], customers: [], riders: [], orders: [], subscriptions: [], vets: [], vetRequests: [], groomers: [], trainers: [], kitchens: [], accessories: [], serviceRequests: [], settings: {}, session: null });
+  const blank = () => ({ rev: -1, recipes: [], menus: {}, plans: [], coupons: [], banners: [], customers: [], riders: [], orders: [], subscriptions: [], vets: [], vetRequests: [], groomers: [], trainers: [], kitchens: [], accessories: [], serviceRequests: [], lostPets: [], petSightings: [], settings: {}, session: null });
   let token = null; try { token = localStorage.getItem(TOKEN_KEY); } catch (e) { /* storage blocked */ }
   let db = blank(); let online = true;
   const listeners = new Set();
@@ -55,6 +55,10 @@
       try { const r = await http('POST', '/rpc', { method, args }); await refresh(); emit('local'); return r.result; }
       catch (e) { if (window.UI) window.UI.toast(e.message, 3200); return null; }
     },
+    /** Like call(), but throws an Error with a friendly message instead of showing a toast — for forms with their own error line. */
+    async callOrThrow(method, ...args) { const r = await http('POST', '/rpc', { method, args }); await refresh(); emit('local'); return r.result; },
+    /** Uploads a photo (data URL, JPEG or PNG) and returns its file name for use in actions. */
+    async uploadPhoto(dataUrl) { const r = await http('POST', '/upload', { data: dataUrl }); return r.photo; },
     async resetDemo() { try { await http('POST', '/admin/reset'); await refresh(); emit('local'); return true; } catch (e) { if (window.UI) window.UI.toast(e.message); return false; } },
     /** Email + password auth. Every method throws an Error with a friendly message on failure. */
     auth: {
