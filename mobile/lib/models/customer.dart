@@ -3,11 +3,14 @@ import 'json.dart';
 
 class Pet {
   const Pet({required this.id, required this.name, required this.species, required this.breed, this.ageY = 0, this.ageM = 0,
-      this.weight, this.allergies = const [], this.diet = 'nonveg'});
+      this.weight, this.allergies = const [], this.allergyText = '', this.diet = 'nonveg'});
   final String id, name, species, breed, diet;
   final int ageY, ageM;
   final double? weight;
+  /// Menu ingredients found in [allergyText] (allergensFrom), used to flag dishes.
   final List<String> allergies;
+  /// What the owner typed in the Allergies field.
+  final String allergyText;
 
   bool get isCat => species == 'cat';
   String get emoji => isCat ? '🐱' : '🐶';
@@ -15,12 +18,12 @@ class Pet {
   factory Pet.fromJson(Json j) => Pet(
         id: jStr(j['id']), name: jStr(j['name']), species: jStr(j['species'], 'dog'), breed: jStr(j['breed']),
         ageY: jInt(j['ageY']), ageM: jInt(j['ageM']), weight: j['weight'] is num ? (j['weight'] as num).toDouble() : null,
-        allergies: jStrList(j['allergies']), diet: jStr(j['diet'], 'nonveg'),
+        allergies: jStrList(j['allergies']), allergyText: jStr(j['allergyText']), diet: jStr(j['diet'], 'nonveg'),
       );
 
   /// Same fields the web app sends in updateProfile({pets}); the server validates them (cleanPet).
   Json toJson() => {
-        'id': id, 'name': name, 'breed': breed, 'species': species, 'diet': diet, 'allergies': allergies,
+        'id': id, 'name': name, 'breed': breed, 'species': species, 'diet': diet, 'allergies': allergies, 'allergyText': allergyText,
         'ageY': ageY, 'ageM': ageM, if (weight != null) 'weight': jNum(weight!),
       };
 }

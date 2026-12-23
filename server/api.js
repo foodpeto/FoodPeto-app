@@ -6,6 +6,7 @@ const { openStore, loadState, makeSaver } = require('./db');
 const { ACTIONS, signupCustomer, applyRider, isLiveLost, PHOTO_RX } = require('./actions');
 const { seed, ensureDemoAccounts, ensureVets } = require('./seed');
 const { applyWinterMenu } = require('./winter-menu');
+const { applyCatMenu } = require('./cat-menu');
 const P = require('./passwords');
 
 const SESSION_TTL = 30 * 864e5;
@@ -27,6 +28,7 @@ function createApi({ dataDir, emailMode = 'dev', ownerEmail, ownerPassword }) {
   ensureDemoAccounts(state);
   ensureVets(state);
   applyWinterMenu(state);
+  applyCatMenu(state);
 
   // ---------- first owner account ----------
   const notices = [];

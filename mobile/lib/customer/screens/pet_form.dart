@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../common/widgets.dart';
-import '../../core/constants.dart';
 import '../../core/logic.dart';
 import '../../core/theme.dart';
 import '../../models/customer.dart';
@@ -21,11 +20,11 @@ class PetFormPage extends StatefulWidget {
 class _PetFormPageState extends State<PetFormPage> {
   late String _species = widget.pet?.species ?? 'dog';
   late String _diet = widget.pet?.diet ?? 'nonveg';
-  late final Set<String> _allergies = {...?widget.pet?.allergies};
   late final _name = TextEditingController(text: widget.pet?.name ?? '');
   late final _breed = TextEditingController(text: widget.pet?.breed ?? '');
   late final _ageY = TextEditingController(text: widget.pet == null ? '' : '${widget.pet!.ageY}');
   late final _ageM = TextEditingController(text: widget.pet == null ? '' : '${widget.pet!.ageM}');
+  late final _allergy = TextEditingController(text: widget.pet == null ? '' : (widget.pet!.allergyText.isNotEmpty ? widget.pet!.allergyText : widget.pet!.allergies.join(', ')));
   late final _weight = TextEditingController(text: widget.pet?.weight == null ? '' : _fmtNum(widget.pet!.weight!));
   bool _busy = false;
 
@@ -33,22 +32,27 @@ class _PetFormPageState extends State<PetFormPage> {
 
   @override
   void dispose() {
-    for (final c in [_name, _breed, _ageY, _ageM, _weight]) {
+    for (final c in [_name, _breed, _ageY, _ageM, _weight, _allergy]) {
       c.dispose();
     }
     super.dispose();
   }
 
   Future<void> _save() async {
-    if (_name.text.trim().isEmpty || _breed.text.trim().isEmpty) return toast(context, 'Please fill the required fields');
+    final y = _ageY.text.trim(), m = _ageM.text.trim();
+    final age = (int.tryParse(y) ?? 0) * 12 + (int.tryParse(m) ?? 0);
+    if (_name.text.trim().isEmpty) return toast(context, "Please enter your pet's name");
+    if ((y.isEmpty && m.isEmpty) || age <= 0) return toast(context, "Please enter your pet's age");
+    if (_breed.text.trim().isEmpty) return toast(context, "Please enter your pet's breed");
     final repo = AppScope.read(context);
+    final allergyText = _allergy.text.trim();
     final me = repo.db.customers.first;
     final id = widget.pet?.id ?? uid('p');
     final w = double.tryParse(_weight.text.trim());
     final p = Pet(
       id: id, name: _name.text.trim(), breed: _breed.text.trim(), species: _species, diet: _diet,
-      allergies: kAllergens.where(_allergies.contains).toList(),
-      ageY: int.tryParse(_ageY.text.trim()) ?? 0, ageM: int.tryParse(_ageM.text.trim()) ?? 0, weight: (w == null || w == 0) ? null : w,
+      allergyText: allergyText, allergies: allergensFrom(allergyText, repo.db.recipes),
+      ageY: int.tryParse(y) ?? 0, ageM: int.tryParse(m) ?? 0, weight: (w == null || w == 0) ? null : w,
     );
     final pets = me.pets.any((x) => x.id == id) ? me.pets.map((x) => x.id == id ? p : x).toList() : [...me.pets, p];
     setState(() => _busy = true);
@@ -62,6 +66,14 @@ class _PetFormPageState extends State<PetFormPage> {
     CustomerScope.read(context).selectPet(id);
     toast(context, '${p.name} saved 🐾');
     widget.onDone?.call();
+  }
+
+  /// Which menu ingredients we read from the allergy text.
+  String _allergyHint() {
+    final t = _allergy.text.trim();
+    if (t.isEmpty) return 'Type anything your pet is allergic to. We flag dishes that contain it.';
+    final found = allergensFrom(t, AppScope.read(context).db.recipes);
+    return found.isEmpty ? 'None of our menu ingredients found in this text.' : "We'll flag dishes with: ${found.join(', ')}";
   }
 
   Future<void> _delete() async {
@@ -98,17 +110,20 @@ class _PetFormPageState extends State<PetFormPage> {
         Expanded(child: TextField(controller: _ageY, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Age * (years)'))),
         const SizedBox(width: 8),
         Expanded(child: TextField(controller: _ageM, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Months'))),
-        const SizedBox(width: 8),
-        SizedBox(width: 100, child: TextField(controller: _weight, keyboardType: num, decoration: const InputDecoration(labelText: 'Weight (kg)'))),
       ]),
+      const SizedBox(height: 14),
+      TextField(controller: _weight, keyboardType: num, decoration: const InputDecoration(labelText: 'Weight (kg)')),
       const SizedBox(height: 14),
       TextField(controller: _breed, decoration: const InputDecoration(labelText: 'Breed *', hintText: 'e.g. Labrador, Indie, Persian')),
       const SizedBox(height: 14),
-      label('Allergies'),
-      Wrap(spacing: 8, runSpacing: 8, children: [
-        for (final a in kAllergens)
-          FpChip(a, on: _allergies.contains(a), onTap: () => setState(() => _allergies.contains(a) ? _allergies.remove(a) : _allergies.add(a))),
-      ]),
+      TextField(
+        controller: _allergy,
+        maxLength: 300,
+        onChanged: (_) => setState(() {}),
+        decoration: const InputDecoration(labelText: 'Allergies', hintText: 'e.g. chicken, paneer, sweet potato', counterText: ''),
+      ),
+      const SizedBox(height: 6),
+      Text(_allergyHint(), style: FP.tiny),
       const SizedBox(height: 14),
       label('Food choice *'),
       FpSeg(options: const [('veg', '🥦 Veg'), ('nonveg', '🍗 Non-veg'), ('custom', '🎯 Customised')], value: _diet, onChanged: (v) => setState(() => _diet = v)),

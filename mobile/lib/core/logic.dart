@@ -120,3 +120,82 @@ Quote quote({required Settings settings, required List<Recipe> recipes, required
   return Quote(subtotal: subtotal, delivery: delivery, packing: packing, taxes: taxes, discount: discount,
       freeMeal: free, total: total, coupon: coupon?.code, couponError: couponError);
 }
+
+
+// ---------- allergies: free text → menu ingredients (allergensFrom in logic.js) ----------
+const _ingDrop = {'scrambled', 'rolled', 'slow', 'cooked', 'simmered', 'ocean', 'wild', 'white', 'brown', 'fresh', 'boiled'};
+const _ingNotAlone = {'sweet', 'green', 'oil', 'broth', 'flour', 'free', 'honey', 'nutritional', 'calcium', 'and', 'with'};
+
+String _stemWord(String w) {
+  if (w.length > 4 && w.endsWith('oes')) return w.substring(0, w.length - 2);
+  if (w.length > 4 && w.endsWith('ies')) return '${w.substring(0, w.length - 3)}y';
+  if (w.length > 3 && w.endsWith('s') && !w.endsWith('ss')) return w.substring(0, w.length - 1);
+  return w;
+}
+
+List<String> _rawWords(String s) => s.toLowerCase().split(RegExp(r'[^a-z0-9]+')).where((w) => w.isNotEmpty).toList();
+List<String> _ingWords(String s) => _rawWords(s).map(_stemWord).toList();
+
+bool _hasSeq(List<String> hay, List<String> seq) {
+  if (seq.isEmpty) return false;
+  for (var i = 0; i + seq.length <= hay.length; i++) {
+    var ok = true;
+    for (var j = 0; j < seq.length && ok; j++) {
+      ok = hay[i + j] == seq[j];
+    }
+    if (ok) return true;
+  }
+  return false;
+}
+
+/// True when [term] appears in [text] as whole words, plurals ignored.
+bool mentions(String text, String term) => _hasSeq(_ingWords(text), _ingWords(term));
+
+/// Does a dish contain this saved allergy? Category names (Dairy, Fish…) use kAllergenRx.
+bool dishHasAllergen(Recipe r, String allergy) {
+  final text = '${r.ingredients} ${r.name}';
+  final rx = kAllergenRx[allergy];
+  return rx != null ? rx.hasMatch(text) : mentions(text, allergy);
+}
+
+/// Menu ingredients found in the owner's allergy text, spelled as on the menu.
+List<String> allergensFrom(String text, List<Recipe> recipes) {
+  final said = _ingWords(text);
+  if (said.isEmpty) return const [];
+  final phrases = <List<String>>[];
+  final singles = <String, String>{};
+  for (final r in recipes) {
+    for (final ing in r.ingredients.split(',')) {
+      final raw = _rawWords(ing).where((w) => !_ingDrop.contains(w)).toList();
+      if (raw.isEmpty) continue;
+      if (raw.length > 1) phrases.add(raw);
+      for (final w in raw) {
+        final s = _stemWord(w);
+        if (s.length >= 3 && !RegExp(r'^\d+$').hasMatch(s) && !_ingNotAlone.contains(s)) singles.putIfAbsent(s, () => w);
+      }
+    }
+  }
+  String cap(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
+  final out = <String>[];
+  final covered = <String>{};
+  void add(String label, Iterable<String> stems) {
+    if (!out.any((x) => x.toLowerCase() == label.toLowerCase())) out.add(label);
+    covered.addAll(stems);
+  }
+
+  phrases.sort((a, b) => b.length - a.length);
+  for (final p in phrases) {
+    final st = p.map(_stemWord).toList();
+    if (_hasSeq(said, st)) add(cap(p.join(' ')), st);
+  }
+  for (final s in said) {
+    if (singles.containsKey(s) && !covered.contains(s)) add(cap(singles[s]!), [s]);
+  }
+  final rest = said.where((w) => !covered.contains(w)).toList();
+  final restText = rest.join(' ');
+  for (final a in kAllergens) {
+    final s = _stemWord(a.toLowerCase());
+    if ((rest.contains(s) || kAllergenRx[a]!.hasMatch(restText)) && recipes.any((r) => dishHasAllergen(r, a))) add(a, [s]);
+  }
+  return out;
+}

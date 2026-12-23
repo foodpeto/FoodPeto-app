@@ -69,6 +69,8 @@ class CustomerController extends ChangeNotifier {
   late Cart cart;
   String? petId, addrId;
   bool vegOnly = false;
+  /// 'dog' / 'cat' once the For Cats / For dogs filter is used; null = follow the selected pet.
+  String? menuSpecies;
   int weekOffset = 0;
   String day = todayDay();
   bool dayTouched = false;
@@ -85,7 +87,25 @@ class CustomerController extends ChangeNotifier {
   Pet? pet(Customer? c) => c == null ? null : (c.pets.where((p) => p.id == petId).firstOrNull ?? c.pets.firstOrNull);
   Address? addr(Customer? c) => c == null ? null : (c.addresses.where((a) => a.id == addrId).firstOrNull ?? c.addresses.firstOrNull);
 
+  static String _menuSpeciesOf(Pet? p) => p != null && p.isCat ? 'cat' : 'dog';
+
+  /// Which weekly menu is showing.
+  String menuSpeciesFor(Customer? c) => menuSpecies ?? _menuSpeciesOf(pet(c));
+
+  /// For Cats / For dogs: switch menus, and to a pet that eats from that menu so its bowls can be ordered.
+  void showMenuFor(Customer? c, String species) {
+    final match = c?.pets.where((x) => _menuSpeciesOf(x) == species).firstOrNull;
+    if (match != null && _menuSpeciesOf(pet(c)) != species) {
+      petId = match.id;
+      _store.setJson('cust.pet', match.id);
+      ins.allergies = null;
+    }
+    menuSpecies = species;
+    notifyListeners();
+  }
+
   void selectPet(String id) {
+    menuSpecies = null;
     petId = id;
     _store.setJson('cust.pet', id);
     ins.allergies = null;

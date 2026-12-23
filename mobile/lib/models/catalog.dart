@@ -49,20 +49,33 @@ class Recipe {
 }
 
 class Menu {
-  const Menu({required this.status, required this.days, this.note = '', this.publishedAt});
+  const Menu({required this.status, required this.days, this.note = '', this.publishedAt, this.catDays, this.catNote = ''});
   final String status, note;
   final int? publishedAt;
-  /// day → section (nonveg / egg / veg) → recipe id
+  /// day → section (nonveg / egg / veg) → recipe id. This is the dog menu.
   final Map<String, Map<String, String?>> days;
+  /// The cat menu (menu.cats on the server): day → section (nonveg / egg) → recipe id. Null on weeks without one.
+  final Map<String, Map<String, String?>>? catDays;
+  final String catNote;
 
   bool get published => status == 'published';
-  String? dish(String day, String section) => days[day]?[section];
-  bool has(String day, String id) => days[day]?.containsValue(id) ?? false;
+  bool get hasCatMenu => catDays != null;
+  Map<String, Map<String, String?>>? daysFor(String species) => species == 'cat' ? catDays : days;
+  String noteFor(String species) => species == 'cat' ? catNote : note;
+  String? dish(String day, String section, [String species = 'dog']) => daysFor(species)?[day]?[section];
+  /// On either the dog or the cat menu that day.
+  bool has(String day, String id) => (days[day]?.containsValue(id) ?? false) || (catDays?[day]?.containsValue(id) ?? false);
 
-  factory Menu.fromJson(Json j) => Menu(
-        status: jStr(j['status'], 'draft'), note: jStr(j['note']), publishedAt: jIntN(j['publishedAt']),
-        days: jMap(j['days']).map((d, v) => MapEntry(d, jMap(v).map((s, x) => MapEntry(s, x is String ? x : null)))),
-      );
+  static Map<String, Map<String, String?>> _grid(Object? v) => jMap(v).map((d, v) => MapEntry(d, jMap(v).map((s, x) => MapEntry(s, x is String ? x : null))));
+
+  factory Menu.fromJson(Json j) {
+    final cats = j['cats'] is Map ? jMap(j['cats']) : null;
+    return Menu(
+      status: jStr(j['status'], 'draft'), note: jStr(j['note']), publishedAt: jIntN(j['publishedAt']),
+      days: _grid(j['days']),
+      catDays: cats == null ? null : _grid(cats['days']), catNote: cats == null ? '' : jStr(cats['note']),
+    );
+  }
 }
 
 class PromoBanner {

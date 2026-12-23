@@ -12,7 +12,6 @@
     ins: blankIns(), useFreeMeal: false, busy: false,
     login: { ref: (new URLSearchParams(location.search).get('ref') || '').toUpperCase() },
   };
-  const ALLERGEN_RX = { Chicken: /chicken/i, Fish: /fish|tuna|salmon|sardine|rohu/i, Dairy: /paneer|curd|ghee|milk/i, Egg: /egg/i, Wheat: /wheat/i, Mutton: /mutton/i, Rice: /rice/i, Peas: /peas/i };
 
   // carts saved before bowls moved to 250 g / 500 g can't be ordered any more
   S.cart.items = S.cart.items.filter((i) => i.course !== 'meal' || FP.PORTIONS.some((p) => p.id === i.portion));
@@ -36,18 +35,20 @@
     return +d < +t ? 'past' : +d === +t ? 'today' : 'future';
   }
   /** The dish in a menu section (non-veg / egg / veg) on a day, or null. */
-  function dishOf(week, day, section) {
-    const m = api.publishedMenu(week); const r = m && m.days[day] && api.recipe(m.days[day][section]);
+  function dishOf(week, day, section, species = menuSpecies()) {
+    const m = api.publishedMenu(week); const days = FP.menuDays(m, species); const r = days && days[day] && api.recipe(days[day][section]);
     return r && r.available ? r : null;
   }
   const onMenu = (week, day, id) => FP.onMenu(api.publishedMenu(week), day, id);
   function allergyHit(r) {
     const p = pet(); if (!p || !p.allergies) return null;
-    return p.allergies.find((a) => (ALLERGEN_RX[a] || new RegExp(a.replace(/[^\w ]/g, ''), 'i')).test(r.ingredients + ' ' + r.name)) || null;
+    return p.allergies.find((a) => FP.dishHasAllergen(r, a)) || null;
   }
   /** Only show food made for the selected pet: right species, and only veg for veg pets (egg bowls have their own section). */
   const fitsPet = (r, p = pet()) => !p || (r.species.includes(p.species) && !(p.diet === 'veg' && r.diet !== 'veg'));
   const petKind = (p = pet()) => (p ? (p.species === 'cat' ? 'cat' : 'dog') : 'pet');
+  /** Which weekly menu is showing: the dog menu or the cat menu (no veg). Follows the selected pet until the For Cats / For dogs filter is used. */
+  const menuSpecies = () => S.menuSpecies || (petKind() === 'cat' ? 'cat' : 'dog');
   const whyNot = (r, p = pet()) => (!r.species.includes(p.species) ? `made for ${r.species.join(' & ')}s only` : `it isn't veg and ${esc(p.name)} eats veg`);
   function recommendedPortion() { const p = pet(); return p && p.weight < 10 ? '250 g' : '500 g'; }
   const priceOf = (r, portion) => (r.course === 'meal' ? FP.portionPrice(r, portion) : r.price);
@@ -145,6 +146,12 @@
     },
   });
 
+  /** Which menu ingredients we read from the allergy text (FP.allergensFrom). */
+  function allergyHint(text) {
+    if (!String(text || '').trim()) return 'Type anything your pet is allergic to. We flag dishes that contain it.';
+    const found = FP.allergensFrom(text, api.db.recipes || []);
+    return found.length ? `We'll flag dishes with: <b>${esc(found.join(', '))}</b>` : 'None of our menu ingredients found in this text.';
+  }
   function PetForm(p = {}, { onboarding = false } = {}) {
     const allergies = p.allergies || [];
     return `<div ${onboarding ? 'style="padding:20px"' : ''}>
@@ -152,12 +159,11 @@
       <form class="col" style="gap:14px" id="petform" data-id="${p.id || ''}">
         <div class="field"><label>Pet *</label><div class="seg" data-group="species">${['dog', 'cat'].map((s) => `<button type="button" data-act="seg" data-v="${s}" class="${(p.species || 'dog') === s ? 'on' : ''}">${s === 'dog' ? '🐶 Dog' : '🐱 Cat'}</button>`).join('')}</div></div>
         <div class="field"><label>Name of pet *</label><input class="input" name="name" required value="${esc(p.name || '')}" placeholder="e.g. Bruno"></div>
-        <div class="row" style="gap:10px;align-items:flex-end">
-          <div class="field grow"><label>Age *</label><div class="row"><input class="input" name="ageY" type="number" min="0" max="25" value="${(p.ageY == null ? '' : p.ageY)}" placeholder="Years"><input class="input" name="ageM" type="number" min="0" max="11" value="${(p.ageM == null ? '' : p.ageM)}" placeholder="Months"></div></div>
-          <div class="field" style="width:96px"><label>Weight (kg)</label><input class="input" name="weight" type="number" min="0.5" step="0.5" value="${(p.weight == null ? '' : p.weight)}" placeholder="kg"></div>
-        </div>
+        <div class="field"><label>Age *</label><div class="row"><input class="input" name="ageY" type="number" min="0" max="25" value="${(p.ageY == null ? '' : p.ageY)}" placeholder="Years"><input class="input" name="ageM" type="number" min="0" max="11" value="${(p.ageM == null ? '' : p.ageM)}" placeholder="Months"></div></div>
+        <div class="field"><label>Weight (kg)</label><input class="input" name="weight" type="number" min="0.5" step="0.5" value="${(p.weight == null ? '' : p.weight)}" placeholder="kg"></div>
         <div class="field"><label>Breed *</label><input class="input" name="breed" required value="${esc(p.breed || '')}" placeholder="e.g. Labrador, Indie, Persian"></div>
-        <div class="field"><label>Allergies</label><div class="tag-pick" data-group="allergies">${ALLERGENS.map((a) => `<button type="button" class="chip ${allergies.includes(a) ? 'on' : ''}" data-act="tog" data-v="${a}">${a}</button>`).join('')}</div></div>
+        <div class="field"><label>Allergies</label><input class="input" name="allergyText" maxlength="300" value="${esc(p.allergyText || allergies.join(', '))}" placeholder="e.g. chicken, paneer, sweet potato">
+          <div class="tiny muted" id="pet-allergy-hint" style="margin-top:6px">${allergyHint(p.allergyText || allergies.join(', '))}</div></div>
         <div class="field"><label>Food choice *</label><div class="seg" data-group="diet">${[['veg', '🥦 Veg'], ['nonveg', '🍗 Non-veg'], ['custom', '🎯 Customised']].map(([v, l]) => `<button type="button" data-act="seg" data-v="${v}" class="${(p.diet || 'nonveg') === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>
         <button class="btn btn-primary btn-block btn-lg" type="submit">${onboarding ? 'Start ordering 🐾' : 'Save pet'}</button>
         ${p.id && !onboarding ? `<button type="button" class="btn btn-danger btn-block" data-act="del-pet" data-id="${p.id}">Remove pet</button>` : ''}
@@ -168,14 +174,15 @@
     const c = me(); const p = pet(); const a = addr(); const db = api.db; const R = ref();
     const wk = thisWeek(); const today = FP.todayDay(); const menu = api.publishedMenu(wk);
     const banners = db.banners.map((b) => `<button class="banner ${b.tone}" data-act="banner" data-id="${b.id}"><div><h3>${esc(b.title)}</h3><p style="opacity:.9;font-weight:700;margin-top:6px;font-size:13.5px">${esc(b.sub)}</p></div><span class="cta">${esc(b.cta)} →</span><span class="be">${b.emoji}</span></button>`).join('');
-    const sectionCard = (s) => [dishOf(wk, today, s.id)].filter((r) => r && fitsPet(r))
+    const sectionCard = (s) => [dishOf(wk, today, s.id, petKind(p) === 'cat' ? 'cat' : 'dog')].filter((r) => r && fitsPet(r))
       .map((r) => `<div class="card today-card">${foodArt(r, 76)}<div class="grow"><div class="slot-pill">${s.emoji} ${s.label}</div><div class="row" style="gap:6px;margin-top:2px">${vmark(r.diet)}<b class="ellipsis">${esc(r.name)}</b></div><div class="small muted ellipsis">${esc(r.ingredients)}</div><div class="row between" style="margin-top:6px"><b>From ${money(r.price)}</b>${addControl(r, s.id, wk, today, true)}</div></div></div>`).join('');
     const isCat = petKind(p) === 'cat';
     const cats = (isCat ? [['cat', '🐱', 'Cat meals'], ['kitten', '🐈', 'Kitten']] : [['dog', '🐶', 'Dog meals'], ['puppy', '🐕', 'Puppy']])
       .concat([['egg', '🥚', 'Egg meals'], ['veg', '🥦', 'Veg bowls']])
       .concat([['treat', isCat ? '🐟' : '🦴', 'Treats'], ['addon', '🥣', 'Add-ons'], ['gentle', '🌿', 'Gentle tummy'], ['best', '⭐', 'Bestsellers']])
       .filter(([id]) => catList(id).length > 0);
-    const todays = menu ? SECTIONS.map(sectionCard).join('') : '';
+    const homeSp = petKind(p) === 'cat' ? 'cat' : 'dog'; const homeNote = FP.menuNote(menu, homeSp);
+    const todays = menu ? FP.sectionsFor(homeSp).map(sectionCard).join('') : '';
     return `
       <header class="appbar">
         <button class="loc-btn grow" data-act="pick-addr"><span class="l1">${icons.pin} ${esc(a ? a.label : 'Add address')} ${icons.down}</span><span class="l2 ellipsis">${esc(a ? `${a.line}, ${db.settings.city}` : '')}</span></button>
@@ -192,7 +199,7 @@
       <div class="section">
         <div class="section-title"><div><div class="eyebrow">Today · ${DAY_NAMES[today]}</div><h2>Fresh from the kitchen</h2></div><a class="link small" href="#/menu">Full week →</a></div>
         ${menu ? (todays ? `<div class="col" style="gap:10px">${todays}</div>` : `<div class="card empty small">No ${petKind(p)} bowls on today's menu. <a class="link" href="#/menu">See the rest of the week →</a></div>`) : `<div class="card empty"><div class="big">🍳</div>This week's menu is being finalised. Check back soon!</div>`}
-        ${menu && menu.note ? `<div class="small semibold" style="margin-top:10px;color:var(--mustard-deep)">${esc(menu.note)}</div>` : ''}
+        ${homeNote ? `<div class="small semibold" style="margin-top:10px;color:var(--mustard-deep)">${esc(homeNote)}</div>` : ''}
       </div>
       <div class="section">
         <div class="section-title"><h2>What's ${esc(p ? p.name : 'your pet')} craving?</h2></div>
@@ -257,7 +264,9 @@
     const wk = weekAt(S.weekOffset); const menu = api.publishedMenu(wk); const db = api.db;
     if (S.weekOffset === 0 && dayState(wk, S.day) === 'past' && !S._dayTouched) S.day = FP.todayDay();
     const days = DAYS.map((d) => { const dt = FP.dateOf(wk, d); const st = dayState(wk, d); return `<button class="day ${S.day === d ? 'on' : ''} ${st === 'past' ? 'past' : ''}" data-act="day" data-d="${d}"><div class="dn">${d}</div><div class="dd">${dt.getDate()}</div>${st === 'today' ? '<div class="today-dot"></div>' : ''}</button>`; }).join('');
-    const vegOnly = S.vegOnly || (pet() && pet().diet === 'veg');
+    const sp = menuSpecies(); const forCats = sp === 'cat';
+    const vegOnly = !forCats && (S.vegOnly || (pet() && pet().diet === 'veg'));
+    const note = FP.menuNote(menu, sp); const hasCatMenu = !!FP.menuDays(menu, 'cat');
     const sectionBlock = (s) => {
       const r = dishOf(wk, S.day, s.id);
       return `<div class="slot-head"><span style="font-size:24px">${s.emoji}</span><div><h3>${s.label}</h3><div class="sub">${s.sub}</div></div></div>
@@ -265,6 +274,14 @@
     };
     const extras = db.recipes.filter((r) => r.course !== 'meal' && r.available && fitsPet(r) && (!vegOnly || r.diet === 'veg'));
     const c = me(); const p = pet();
+    const filters = [
+      ...c.pets.map((x) => `<button class="chip ${p && p.id === x.id ? 'on' : ''}" data-act="pet" data-id="${x.id}" aria-pressed="${p && p.id === x.id}">${petEmoji(x)} ${esc(x.name)}</button>`),
+      ...(forCats ? [] : [p && p.diet === 'veg' ? '<span class="chip">🥦 Veg only</span>' : `<button class="veg-toggle" data-act="veg"><span class="switch ${S.vegOnly ? 'on' : ''}"></span>Veg only</button>`]),
+      `<span class="chip">${recommendedPortion()} bowl</span>`,
+    ];
+    // For Cats / For dogs switches between the two menus; it sits 3rd in the filter row.
+    filters.splice(Math.min(2, filters.length), 0, `<button class="chip species-chip" data-act="menu-species" data-v="${forCats ? 'dog' : 'cat'}">${forCats ? '🐶 For dogs' : '🐱 For Cats'}</button>`);
+    const noMatchingPet = !c.pets.some((x) => (x.species === 'cat' ? 'cat' : 'dog') === sp);
     const st = dayState(wk, S.day);
     return `
       <div class="week-head">
@@ -276,17 +293,15 @@
       </div>
       ${!menu ? `<div class="empty"><div class="big">👩‍🍳</div><h3>Next week's menu drops soon</h3><p class="small" style="margin-top:6px">Our chefs are planning fresh recipes. It'll appear here the moment it's published.</p><button class="btn btn-ghost" style="margin-top:16px" data-act="week" data-o="0">Back to this week</button></div>` : `
       <div class="days">${days}</div>
-      <div class="filters">
-        ${c.pets.map((x) => `<button class="chip ${p && p.id === x.id ? 'on' : ''}" data-act="pet" data-id="${x.id}" aria-pressed="${p && p.id === x.id}">${petEmoji(x)} ${esc(x.name)}</button>`).join('')}
-        ${p && p.diet === 'veg' ? '<span class="chip">🥦 Veg only</span>' : `<button class="veg-toggle" data-act="veg"><span class="switch ${S.vegOnly ? 'on' : ''}"></span>Veg only</button>`}
-        <span class="chip">${recommendedPortion()} bowl</span>
-      </div>
-      ${menu.note ? `<div style="margin:6px 16px 0" class="small semibold"><span style="color:var(--mustard-deep)">${esc(menu.note)}</span></div>` : ''}
+      <div class="filters">${filters.join('')}</div>
+      ${forCats ? `<div class="card" style="margin:6px 16px 0;padding:12px 14px;font-size:13.5px;font-weight:700;background:var(--mustard-soft);border:0">🐱 ${esc(FP.CAT_MENU_INFO)}</div>` : ''}
+      ${note ? `<div style="margin:8px 16px 0" class="small semibold"><span style="color:var(--mustard-deep)">${esc(note)}</span></div>` : ''}
+      ${noMatchingPet ? `<div class="card row" style="margin:12px 16px 0;padding:12px 14px;gap:10px"><span style="font-size:22px">${forCats ? '🐱' : '🐶'}</span><div class="grow small semibold">Add your ${sp} to order from the ${sp} menu.</div><button class="btn btn-primary btn-sm" data-act="add-pet">Add ${sp}</button></div>` : ''}
       ${st === 'past' ? `<div class="card" style="margin:12px 16px 0;padding:12px 14px;font-weight:700;font-size:13.5px">⏱ ${DAY_NAMES[S.day]}'s bowls have been served. Pick today or an upcoming day to order.</div>` : st === 'future' ? `<div class="card" style="margin:12px 16px 0;padding:12px 14px;font-weight:700;font-size:13.5px;background:var(--sage)">📅 Pre-order for ${fmtDay(FP.dateOf(wk, S.day))} — cooked fresh that morning.</div>` : ''}
-      ${SECTIONS.filter((s) => !vegOnly || s.id === 'veg').map(sectionBlock).join('')}
+      ${forCats && !hasCatMenu ? `<div class="empty small" style="margin-top:12px">The cat menu for this week is being planned. Check back soon!</div>` : FP.sectionsFor(sp).filter((s) => !vegOnly || s.id === 'veg').map(sectionBlock).join('')}
       ${extras.length ? `<div class="slot-head"><span style="font-size:24px">${petKind(p) === 'cat' ? '🐟' : '🦴'}</span><div><h3>Treats & add-ons</h3><div class="sub">Available every day</div></div></div>
       <div class="menu-card">${extras.map((r) => dishRow(r, 'anytime', wk, S.day)).join('')}</div>` : ''}
-      <div class="card" style="margin:20px 16px 0;padding:14px 16px;background:var(--mustard-soft);border:0"><b>🥗 Nutrition split</b><div class="small muted" style="margin-top:4px">Non-veg bowls: 50% protein · 25% carbs · 20% veg · 5% fat. Veg bowls: 30% protein · 30% carbs · 30% veg · 10% fat. Vegetarian diets can run short on taurine, L-carnitine & B12 — ask your vet about a supplement.</div></div>`}
+      <div class="card" style="margin:20px 16px 0;padding:14px 16px;background:var(--mustard-soft);border:0"><b>🥗 Nutrition split</b><div class="small muted" style="margin-top:4px">${forCats ? 'Cat bowls are high in protein with very little grain, and eggs are always fully cooked. Ask your vet if your cat needs a taurine supplement.' : `Non-veg bowls: 50% protein · 25% carbs · 20% veg · 5% fat. Veg bowls: 30% protein · 30% carbs · 30% veg · 10% fat. Vegetarian diets can run short on taurine, L-carnitine & B12 — ask your vet about a supplement.`}</div></div>`}
       <div class="sign-off" style="font-size:30px">Every recipe is human-grade. 🐾</div>`;
   }
 
@@ -820,13 +835,19 @@
   function petSheet(p) { const el = sheet(PetForm(p || {})); wirePetForm(el, () => closeSheet()); }
   function wirePetForm(root, done) {
     const form = root.querySelector('#petform'); if (!form || form._wired) return; form._wired = true;
+    const at = form.querySelector('[name=allergyText]'); const hint = form.querySelector('#pet-allergy-hint');
+    if (at && hint) at.addEventListener('input', () => { hint.innerHTML = allergyHint(at.value); });
     form.addEventListener('submit', async (e) => {
       e.preventDefault(); const f = new FormData(form); const c = me();
       const group = (g) => form.querySelector(`[data-group="${g}"]`);
-      if (!f.get('name').trim() || !f.get('breed').trim()) return toast('Please fill the required fields');
+      const ageY = String(f.get('ageY') || '').trim(); const ageM = String(f.get('ageM') || '').trim();
+      if (!f.get('name').trim()) return toast('Please enter your pet\'s name');
+      if ((!ageY && !ageM) || (+ageY || 0) + (+ageM || 0) <= 0) return toast('Please enter your pet\'s age');
+      if (!f.get('breed').trim()) return toast('Please enter your pet\'s breed');
+      const allergyText = String(f.get('allergyText') || '').trim();
       const id = form.dataset.id || FP.uid('p');
       const p = { id, name: f.get('name').trim(), breed: f.get('breed').trim(), species: group('species').querySelector('.on').dataset.v, diet: group('diet').querySelector('.on').dataset.v,
-        allergies: [...group('allergies').querySelectorAll('.on')].map((b) => b.dataset.v), ageY: +f.get('ageY') || 0, ageM: +f.get('ageM') || 0, weight: +f.get('weight') || undefined };
+        allergyText, allergies: FP.allergensFrom(allergyText, api.db.recipes || []), ageY: +ageY || 0, ageM: +ageM || 0, weight: +f.get('weight') || undefined };
       const pets = c.pets.some((x) => x.id === id) ? c.pets.map((x) => (x.id === id ? p : x)) : [...c.pets, p];
       const btn = form.querySelector('[type=submit]'); btn.disabled = true;
       const ok = await api.call('updateProfile', { pets }); btn.disabled = false; if (!ok) return;
@@ -853,7 +874,7 @@
     async 'lp-close'(el) { if (el.dataset.v === 'closed' && !confirm('Remove this report? Riders will stop looking.')) return; if (await api.call('closeLostPet', el.dataset.id, el.dataset.v)) toast(el.dataset.v === 'found' ? 'So glad you found them! 🎉' : 'Report removed'); },
     'svc-req'(el) { const kind = el.dataset.kind; const v = (api.db[SVC[kind].coll] || []).find((x) => x.id === el.dataset.id); if (v) serviceRequestSheet(kind, v); },
     'vet-req'(el) { const v = (api.db.vets || []).find((x) => x.id === el.dataset.id); if (v) vetRequestSheet(v); },
-    pet(el) { S.petId = el.dataset.id; lsSet('cust.pet', S.petId); S.ins.allergies = null; render(true); },
+    pet(el) { S.petId = el.dataset.id; lsSet('cust.pet', S.petId); S.menuSpecies = null; S.ins.allergies = null; render(true); },
     'add-pet'() { petSheet(null); },
     'edit-pet'(el) { petSheet(me().pets.find((p) => p.id === el.dataset.id)); },
     async 'del-pet'(el) { const c = me(); if (await api.call('updateProfile', { pets: c.pets.filter((p) => p.id !== el.dataset.id) })) closeSheet(); },
@@ -862,6 +883,13 @@
     day(el) { S.day = el.dataset.d; S._dayTouched = true; render(true); },
     week(el) { S.weekOffset = +el.dataset.o; S.day = S.weekOffset ? 'mon' : FP.todayDay(); S._dayTouched = false; render(); },
     veg() { S.vegOnly = !S.vegOnly; render(true); },
+    'menu-species'(el) {
+      const sp = el.dataset.v === 'cat' ? 'cat' : 'dog'; const c = me();
+      // Switch to a pet that eats from that menu, so its bowls can be ordered straight away.
+      const match = c && c.pets.find((x) => (x.species === 'cat' ? 'cat' : 'dog') === sp);
+      if (match && petKind() !== sp) { S.petId = match.id; lsSet('cust.pet', S.petId); S.ins.allergies = null; }
+      S.menuSpecies = sp; render(true);
+    },
     add(el) { startAdd(api.recipe(el.dataset.id), el.dataset.slot, el.dataset.week, el.dataset.day); },
     inc(el) { bump(el.dataset.id, el.dataset.slot, 1); },
     dec(el) { bump(el.dataset.id, el.dataset.slot, -1); },

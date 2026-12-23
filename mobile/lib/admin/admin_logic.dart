@@ -55,32 +55,38 @@ bool isManager(Snapshot db) => const ['owner', 'manager'].contains(staffRole(db)
 /// day → section (nonveg / egg / veg) → recipe id: the editable copy of a week's menu (S.draft).
 typedef MenuDraft = Map<String, Map<String, String?>>;
 
-MenuDraft emptyDraft() => {
-      for (final d in kDays) d: {for (final s in kSections) s.id: null}
+/// species 'dog' = the main menu (non-veg / egg / veg); 'cat' = the cat menu (non-veg / egg).
+MenuDraft emptyDraft([String species = 'dog']) => {
+      for (final d in kDays) d: {for (final s in sectionsFor(species)) s.id: null}
     };
 
-MenuDraft draftOf(Menu? m) => {
-      for (final d in kDays) d: {for (final s in kSections) s.id: m?.dish(d, s.id)}
+MenuDraft draftOf(Menu? m, [String species = 'dog']) => {
+      for (final d in kDays) d: {for (final s in sectionsFor(species)) s.id: m?.dish(d, s.id, species)}
     };
 
 /// One bowl per section per day.
-final int kMenuSize = kDays.length * kSections.length;
+int menuSize([String species = 'dog']) => kDays.length * sectionsFor(species).length;
 
 int filledSlots(MenuDraft d) => kDays.fold(0, (a, day) => a + d[day]!.values.where((v) => v != null).length);
 
-bool draftComplete(MenuDraft d) => filledSlots(d) == kMenuSize;
+bool draftComplete(MenuDraft d, [String species = 'dog']) => filledSlots(d) == menuSize(species);
 
-/// Payload for saveMenu (same shape as the web draft).
-Map<String, Object?> menuPayload(MenuDraft d, String note) => {'days': d, 'note': note};
+/// Payload for saveMenu (same shape as the web draft): the dog menu plus the cat menu under `cats`.
+Map<String, Object?> menuPayload(MenuDraft d, String note, MenuDraft cats, String catNote) => {
+      'days': d, 'note': note, 'cats': {'days': cats, 'note': catNote},
+    };
+
+/// Meals that may go on the dog or the cat menu.
+bool forSpecies(Recipe r, String species) => r.species.contains(species);
 
 /// "Auto-fill & rotate" (A.shuffle): fills every section with a rotation of available meals, seeded by week number.
 /// Returns null when a section has no meals.
-MenuDraft? rotationDraft(List<Recipe> recipes, String week) {
-  final meals = recipes.where((r) => r.course == 'meal' && r.available).toList();
-  final by = {for (final s in kSections) s.id: meals.where((r) => r.diet == s.id).toList()};
+MenuDraft? rotationDraft(List<Recipe> recipes, String week, [String species = 'dog']) {
+  final meals = recipes.where((r) => r.course == 'meal' && r.available && forSpecies(r, species)).toList();
+  final by = {for (final s in sectionsFor(species)) s.id: meals.where((r) => r.diet == s.id).toList()};
   if (by.values.any((l) => l.isEmpty)) return null;
   final seed = int.parse(week.split('W')[1]);
-  final d = emptyDraft();
+  final d = emptyDraft(species);
   for (var i = 0; i < kDays.length; i++) {
     by.forEach((section, list) => d[kDays[i]]![section] = list[(i + seed) % list.length].id);
   }

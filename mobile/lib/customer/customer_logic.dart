@@ -1,6 +1,5 @@
 // Customer-side display rules translated from web/customer/app.js (what to show / suggest).
 // The server re-checks species, diet, menu and availability when an order is placed.
-import '../core/constants.dart';
 import '../core/logic.dart';
 import '../models/catalog.dart';
 import '../models/customer.dart';
@@ -17,6 +16,8 @@ String dayState(String week, String day) {
 bool fitsPet(Recipe r, Pet? p) => p == null || (r.species.contains(p.species) && !(p.diet == 'veg' && r.diet != 'veg'));
 
 String petKind(Pet? p) => p == null ? 'pet' : (p.isCat ? 'cat' : 'dog');
+/// The weekly menu a pet eats from: 'cat' or 'dog'.
+String menuSpeciesOf(Pet? p) => p != null && p.isCat ? 'cat' : 'dog';
 
 String whyNot(Recipe r, Pet p) =>
     !r.species.contains(p.species) ? 'made for ${r.species.join(' & ')}s only' : "it isn't veg and ${p.name} eats veg";
@@ -29,17 +30,16 @@ String recommendedPortion(Pet? p) {
 /// First allergen of the pet found in the dish (ALLERGEN_RX), or null.
 String? allergyHit(Recipe r, Pet? p) {
   if (p == null || p.allergies.isEmpty) return null;
-  final text = '${r.ingredients} ${r.name}';
   for (final a in p.allergies) {
-    final rx = kAllergenRx[a] ?? RegExp(a.replaceAll(RegExp(r'[^\w ]'), ''), caseSensitive: false);
-    if (rx.hasMatch(text)) return a;
+    if (dishHasAllergen(r, a)) return a;
   }
   return null;
 }
 
 /// The available dish in a menu section (non-veg / egg / veg) on a day, or null.
-Recipe? dishOf(Snapshot db, String week, String day, String section) {
-  final id = db.publishedMenu(week)?.dish(day, section);
+/// species picks the dog menu ('dog') or the cat menu ('cat').
+Recipe? dishOf(Snapshot db, String week, String day, String section, [String species = 'dog']) {
+  final id = db.publishedMenu(week)?.dish(day, section, species);
   final r = id == null ? null : db.recipe(id);
   return r != null && r.available ? r : null;
 }

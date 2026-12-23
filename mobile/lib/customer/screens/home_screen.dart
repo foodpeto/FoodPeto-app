@@ -51,8 +51,8 @@ class HomeScreen extends StatelessWidget {
     final menu = db.publishedMenu(wk);
     final cats = homeCategories(db, p);
     final todays = menu == null ? <(Recipe, String)>[] : [
-            for (final s in kSections)
-              if (dishOf(db, wk, today, s.id) case final d? when fitsPet(d, p)) (d, s.id),
+            for (final s in sectionsFor(menuSpeciesOf(p)))
+              if (dishOf(db, wk, today, s.id, menuSpeciesOf(p)) case final d? when fitsPet(d, p)) (d, s.id),
           ];
     final plans = db.plans.where((x) => x.active);
 
@@ -147,7 +147,7 @@ class HomeScreen extends StatelessWidget {
           )
         else
           for (final (d, slot) in todays) Padding(padding: const EdgeInsets.only(bottom: 10), child: _TodayCard(d, slot, wk, today)),
-        if (menu != null && menu.note.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 10), child: Text(menu.note, style: const TextStyle(color: FP.mustardDeep, fontWeight: FontWeight.w700, fontSize: 13))),
+        if (menu != null && menu.noteFor(menuSpeciesOf(p)).isNotEmpty) Padding(padding: const EdgeInsets.only(top: 10), child: Text(menu.noteFor(menuSpeciesOf(p)), style: const TextStyle(color: FP.mustardDeep, fontWeight: FontWeight.w700, fontSize: 13))),
       ])),
       _section(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         SectionHeader(title: "What's ${p?.name ?? 'your pet'} craving?"),

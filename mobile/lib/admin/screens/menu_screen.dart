@@ -10,8 +10,9 @@ import '../../models/snapshot.dart';
 import '../../routing/app_scope.dart';
 import '../admin_logic.dart';
 
-/// Weekly menu publisher (Menu()): pick a week, fill 3 bowls per day (non-veg / egg meal / veg),
-/// save as draft, publish to the customer app or unpublish. The web planner is a 7×3 table; here each day is a card.
+/// Weekly menu publisher (Menu()): pick a week, fill 3 bowls per day (non-veg / egg meal / veg) on the dog menu
+/// and 2 (non-veg / egg meal) on the cat menu ("Menu for cats" switches between them), save as draft,
+/// publish to the customer app or unpublish. The web planner is a 7×3 table; here each day is a card.
 class AdminMenuScreen extends StatefulWidget {
   const AdminMenuScreen({super.key});
   @override
@@ -20,7 +21,13 @@ class AdminMenuScreen extends StatefulWidget {
 
 class _AdminMenuScreenState extends State<AdminMenuScreen> {
   String _week = weekKey();
-  MenuDraft _draft = emptyDraft();
+  /// 'dog' or 'cat': which of the week's two menus is being edited. Both are saved and published together.
+  String _species = 'dog';
+  final Map<String, MenuDraft> _drafts = {'dog': emptyDraft('dog'), 'cat': emptyDraft('cat')};
+  final Map<String, String> _notes = {'dog': '', 'cat': ''};
+  MenuDraft get _draft => _drafts[_species]!;
+  set _draft(MenuDraft d) => _drafts[_species] = d;
+  bool get _isCat => _species == 'cat';
   String? _draftWeek;
   bool _dirty = false;
   bool _busy = false;
@@ -37,8 +44,11 @@ class _AdminMenuScreenState extends State<AdminMenuScreen> {
   void _sync(Snapshot db) {
     if (_draftWeek == _week && _dirty) return;
     final m = db.menus[_week];
-    _draft = draftOf(m);
-    final note = m?.note ?? '';
+    for (final sp in const ['dog', 'cat']) {
+      _drafts[sp] = draftOf(m, sp);
+      _notes[sp] = m?.noteFor(sp) ?? '';
+    }
+    final note = _notes[_species]!;
     // Not during build: the text field listens to the controller.
     if (_note.text != note) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -48,6 +58,14 @@ class _AdminMenuScreenState extends State<AdminMenuScreen> {
     _draftWeek = _week;
     _dirty = false;
   }
+
+  /// "Menu for cats" / "Menu for dogs".
+  void _switchSpecies() => setState(() {
+        _species = _isCat ? 'dog' : 'cat';
+        _note.text = _notes[_species]!;
+      });
+
+  Map<String, Object?> _payload() => menuPayload(_drafts['dog']!, _notes['dog']!, _drafts['cat']!, _notes['cat']!);
 
   void _edit(VoidCallback fn) => setState(() {
         fn();
@@ -80,15 +98,15 @@ class _AdminMenuScreenState extends State<AdminMenuScreen> {
     if (ok == true) toast(context, done, ms: 3000);
   }
 
-  Future<void> _save() => _run(() => AppScope.admin(context).saveMenu(_week, menuPayload(_draft, _note.text)), 'Menu saved');
+  Future<void> _save() => _run(() => AppScope.admin(context).saveMenu(_week, _payload()), 'Menu saved');
 
   Future<void> _publish() async {
-    if (!draftComplete(_draft) &&
+    if (!(draftComplete(_drafts['dog']!, 'dog') && draftComplete(_drafts['cat']!, 'cat')) &&
         !await confirmDialog(context, 'Some sections are empty. Customers will see fewer dishes on those days. Publish anyway?', yes: 'Publish')) {
       return;
     }
     if (!mounted) return;
-    await _run(() => AppScope.admin(context).saveMenu(_week, menuPayload(_draft, _note.text), publish: true),
+    await _run(() => AppScope.admin(context).saveMenu(_week, _payload(), publish: true),
         '🚀 Menu for ${weekLabel(_week)} is live in the customer app');
   }
 
@@ -101,24 +119,25 @@ class _AdminMenuScreenState extends State<AdminMenuScreen> {
   void _copyPrev(Snapshot db) {
     final prev = db.menus[addWeeks(_week, -1)];
     if (prev == null) return toast(context, 'No menu for the previous week');
-    _edit(() => _draft = draftOf(prev));
+    if (_isCat && !prev.hasCatMenu) return toast(context, 'No cat menu in the previous week');
+    _edit(() => _draft = draftOf(prev, _species));
     toast(context, 'Copied last week — tweak a few dishes so it feels fresh');
   }
 
   void _shuffle(Snapshot db) {
-    final d = rotationDraft(db.recipes, _week);
-    if (d == null) return toast(context, 'Add non-veg, egg and veg recipes first');
+    final d = rotationDraft(db.recipes, _week, _species);
+    if (d == null) return toast(context, _isCat ? 'Add non-veg and egg recipes for cats first' : 'Add non-veg, egg and veg recipes first');
     _edit(() => _draft = d);
     toast(context, 'Filled with a rotation of available recipes');
   }
 
   Future<void> _clear() async {
-    if (!await confirmDialog(context, 'Clear all bowls for this week?', yes: 'Clear')) return;
-    _edit(() => _draft = emptyDraft());
+    if (!await confirmDialog(context, 'Clear all ${_isCat ? 'cat' : 'dog'} bowls for this week?', yes: 'Clear')) return;
+    _edit(() => _draft = emptyDraft(_species));
   }
 
   Future<void> _pickDish(Snapshot db, String day, MenuSection s) async {
-    final recipes = db.recipes.where((r) => r.course == 'meal' && r.diet == s.id).toList();
+    final recipes = db.recipes.where((r) => r.course == 'meal' && r.diet == s.id && forSpecies(r, _species)).toList();
     final current = _draft[day]![s.id];
     // '' = clear the section
     final picked = await showFpSheet<String>(context, (c, _) {
@@ -171,7 +190,7 @@ class _AdminMenuScreenState extends State<AdminMenuScreen> {
               const SizedBox(width: 10),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Eyebrow('$_week${isCur ? ' · this week' : past ? ' · past' : ''}'),
+                  Eyebrow('$_week${isCur ? ' · this week' : past ? ' · past' : ''} · ${_isCat ? '🐱 Menu for cats' : '🐶 Menu for dogs'}'),
                   Text(weekLabel(_week), maxLines: 1, overflow: TextOverflow.ellipsis, style: FP.display(19)),
                 ]),
               ),
@@ -182,25 +201,36 @@ class _AdminMenuScreenState extends State<AdminMenuScreen> {
             Wrap(spacing: 10, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
               _StatusPill(status: st, publishedAt: m?.publishedAt),
               if (_dirty) const Text('● Unsaved changes', style: TextStyle(color: FP.mustardDeep, fontWeight: FontWeight.w800, fontSize: 13)),
-              Text('${filledSlots(_draft)}/$kMenuSize bowls filled', style: FP.small),
+              Text('${filledSlots(_draft)}/${menuSize(_species)} ${_isCat ? 'cat' : 'dog'} bowls filled', style: FP.small),
             ]),
             const SizedBox(height: 14),
             if (past)
-              const Text('Past weeks are read-only.', style: FP.small)
+              Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                const Text('Past weeks are read-only.', style: FP.small),
+                FpChip(_isCat ? '🐶 Menu for dogs' : '🐱 Menu for cats', onTap: _switchSpecies),
+              ])
             else ...[
               Wrap(spacing: 8, runSpacing: 8, children: [
                 FpChip('⧉ Copy previous week', onTap: _busy ? null : () => _copyPrev(db)),
                 FpChip('🔀 Auto-fill & rotate', onTap: _busy ? null : () => _shuffle(db)),
                 FpChip('Clear', onTap: _busy ? null : _clear),
+                FpChip(_isCat ? '🐶 Menu for dogs' : '🐱 Menu for cats', onTap: _busy ? null : _switchSpecies),
               ]),
+              if (_isCat) ...[
+                const SizedBox(height: 10),
+                const Text('🐱 $kCatMenuInfo Publishing publishes the dog and cat menus for this week together.', style: FP.small),
+              ],
               const SizedBox(height: 14),
               TextField(
                 controller: _note,
                 maxLength: 200,
-                onChanged: (_) => setState(() => _dirty = true),
-                decoration: const InputDecoration(
-                  labelText: 'Announcement on the customer menu (optional)',
-                  hintText: 'e.g. Winter Special — warm, homemade bowls ❄️',
+                onChanged: (v) => setState(() {
+                  _notes[_species] = v;
+                  _dirty = true;
+                }),
+                decoration: InputDecoration(
+                  labelText: 'Announcement on the customer ${_isCat ? 'cat' : 'dog'} menu (optional)',
+                  hintText: _isCat ? 'e.g. Warm, fresh and homemade bowls for cats ❄️' : 'e.g. Winter Special — warm, homemade bowls ❄️',
                   counterText: '',
                 ),
               ),
@@ -234,13 +264,17 @@ class _AdminMenuScreenState extends State<AdminMenuScreen> {
             date: dateOf(_week, day),
             today: sameDay(dateOf(_week, day), today),
             draft: _draft[day]!,
+            sections: sectionsFor(_species),
             recipe: db.recipe,
             readOnly: past || _busy,
             onPick: (s) => _pickDish(db, day, s),
           ),
           const SizedBox(height: 10),
         ],
-        const Text('Tip: non-veg bowls follow the 50/25/20/5 protein–carb–veg–fat split; veg bowls 30/30/30/10. Each section lists the recipes with that diet.',
+        Text(
+            _isCat
+                ? 'Tip: cat bowls are high-protein with very little grain. Only recipes marked for cats in the Recipe library are listed.'
+                : 'Tip: non-veg bowls follow the 50/25/20/5 protein–carb–veg–fat split; veg bowls 30/30/30/10. Each section lists the recipes with that diet.',
             style: FP.tiny),
       ]),
     );
@@ -248,7 +282,8 @@ class _AdminMenuScreenState extends State<AdminMenuScreen> {
 }
 
 class _DayCard extends StatelessWidget {
-  const _DayCard({required this.day, required this.date, required this.today, required this.draft, required this.recipe, required this.readOnly, required this.onPick});
+  const _DayCard({required this.day, required this.date, required this.today, required this.draft, required this.sections, required this.recipe, required this.readOnly, required this.onPick});
+  final List<MenuSection> sections;
   final String day;
   final DateTime date;
   final bool today, readOnly;
@@ -269,7 +304,7 @@ class _DayCard extends StatelessWidget {
             if (today) const FpBadge('Today', tone: Tone.mustard),
           ]),
           const SizedBox(height: 6),
-          for (final s in kSections)
+          for (final s in sections)
             Builder(builder: (_) {
               final id = draft[s.id];
               final r = id == null ? null : recipe(id);

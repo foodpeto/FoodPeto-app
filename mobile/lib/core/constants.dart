@@ -19,6 +19,16 @@ const kSections = [
   MenuSection('veg', 'Veg', '🥦', 'Paneer, dal & wholesome grains'),
 ];
 
+/// Cats get their own weekly menu (Menu.catDays) with no veg section: cats are meat-eaters.
+const kCatSections = [
+  MenuSection('nonveg', 'Non-veg', '🍗', 'Chicken, mutton & fish, with very little grain'),
+  MenuSection('egg', 'Egg meal', '🥚', 'Eggs are always fully cooked'),
+];
+const kCatMenuInfo = 'Cats are meat-eaters, so we do not offer veg bowls for cats. Their bowls have more protein and very little grain.';
+
+/// The sections of the dog menu ('dog') or the cat menu ('cat').
+List<MenuSection> sectionsFor(String species) => species == 'cat' ? kCatSections : kSections;
+
 /// Label of a section / order-line slot ('nonveg' → 'Non-veg'); older orders keep their own text.
 String sectionLabel(String id) => kSections.where((s) => s.id == id).firstOrNull?.label ?? id;
 
@@ -72,12 +82,12 @@ OrderStatusInfo statusOf(String status) => kStatus[status] ?? kStatus['placed']!
 final kAllergenRx = {
   'Chicken': RegExp('chicken', caseSensitive: false),
   'Fish': RegExp('fish|tuna|salmon|sardine|rohu', caseSensitive: false),
-  'Dairy': RegExp('paneer|curd|ghee|milk', caseSensitive: false),
+  'Dairy': RegExp('paneer|curd|ghee|milk|lactose', caseSensitive: false),
   'Egg': RegExp('egg', caseSensitive: false),
   'Wheat': RegExp('wheat', caseSensitive: false),
   'Mutton': RegExp('mutton', caseSensitive: false),
   'Rice': RegExp('rice', caseSensitive: false),
-  'Peas': RegExp('peas', caseSensitive: false),
+  'Peas': RegExp(r'\bpeas?\b', caseSensitive: false),
 };
 
 const kPaymentMethods = [

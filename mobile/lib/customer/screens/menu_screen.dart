@@ -11,7 +11,8 @@ import '../customer_controller.dart';
 import '../customer_logic.dart';
 import '../widgets.dart';
 
-/// Weekly menu (#/menu): this/next week, day tabs, pet filter, veg-only, Non-veg / Egg meal / Veg sections, treats & add-ons.
+/// Weekly menu (#/menu): this/next week, day tabs, pet filter, veg-only, For Cats / For dogs, Non-veg / Egg meal / Veg sections
+/// (the cat menu has Non-veg / Egg meal only), treats & add-ons.
 class MenuScreen extends StatelessWidget {
   const MenuScreen({super.key});
 
@@ -25,12 +26,40 @@ class MenuScreen extends StatelessWidget {
     final menu = db.publishedMenu(wk);
     // On this week, a past day jumps back to today unless the user picked it.
     if (c.weekOffset == 0 && dayState(wk, c.day) == 'past' && !c.dayTouched) c.day = todayDay();
-    final vegOnly = c.vegOnly || p?.diet == 'veg';
+    final sp = c.menuSpeciesFor(me);
+    final forCats = sp == 'cat';
+    final vegOnly = !forCats && (c.vegOnly || p?.diet == 'veg');
+    final note = menu?.noteFor(sp) ?? '';
+    final noMatchingPet = !me.pets.any((x) => menuSpeciesOf(x) == sp);
+    // For Cats / For dogs sits 3rd in the filter row.
+    final filters = <Widget>[
+      for (final x in me.pets) FpChip('${x.emoji} ${x.name}', on: p?.id == x.id, onTap: () => c.selectPet(x.id)),
+      if (!forCats)
+        if (p != null && p.diet == 'veg')
+          const FpChip('🥦 Veg only')
+        else
+          InkWell(
+            onTap: () {
+              c.vegOnly = !c.vegOnly;
+              c.changed();
+            },
+            child: Row(children: [
+              Switch(value: c.vegOnly, onChanged: (v) {
+                c.vegOnly = v;
+                c.changed();
+              }),
+              const Text('Veg only', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+            ]),
+          ),
+      FpChip('${recommendedPortion(p)} bowl'),
+    ];
+    filters.insert(filters.length < 2 ? filters.length : 2,
+        FpChip(forCats ? '🐶 For dogs' : '🐱 For Cats', onTap: () => c.showMenuFor(me, forCats ? 'dog' : 'cat')));
     final extras = db.recipes.where((r) => r.course != 'meal' && r.available && fitsPet(r, p) && (!vegOnly || r.diet == 'veg')).toList();
     final st = dayState(wk, c.day);
 
     Widget sectionBlock(MenuSection s) {
-      final r = dishOf(db, wk, c.day, s.id);
+      final r = dishOf(db, wk, c.day, s.id, sp);
       Widget note(String t) => Padding(padding: const EdgeInsets.all(18), child: Text(t, textAlign: TextAlign.center, style: FP.small));
       return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         _SlotHead(emoji: s.emoji, title: s.label, sub: s.sub),
@@ -111,29 +140,19 @@ class MenuScreen extends StatelessWidget {
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-          child: Row(children: [
-            for (final x in me.pets) Padding(padding: const EdgeInsets.only(right: 8), child: FpChip('${x.emoji} ${x.name}', on: p?.id == x.id, onTap: () => c.selectPet(x.id))),
-            if (p != null && p.diet == 'veg')
-              const FpChip('🥦 Veg only')
-            else
-              InkWell(
-                onTap: () {
-                  c.vegOnly = !c.vegOnly;
-                  c.changed();
-                },
-                child: Row(children: [
-                  Switch(value: c.vegOnly, onChanged: (v) {
-                    c.vegOnly = v;
-                    c.changed();
-                  }),
-                  const Text('Veg only', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
-                ]),
-              ),
-            const SizedBox(width: 8),
-            FpChip('${recommendedPortion(p)} bowl'),
-          ]),
+          child: Row(children: [for (final f in filters) Padding(padding: const EdgeInsets.only(right: 8), child: f)]),
         ),
-        if (menu.note.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(16, 6, 16, 0), child: Text(menu.note, style: const TextStyle(color: FP.mustardDeep, fontWeight: FontWeight.w700, fontSize: 13))),
+        if (forCats)
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: FpCard(color: FP.mustardSoft, padding: EdgeInsets.all(12), child: Text('🐱 $kCatMenuInfo', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5))),
+          ),
+        if (note.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 0), child: Text(note, style: const TextStyle(color: FP.mustardDeep, fontWeight: FontWeight.w700, fontSize: 13))),
+        if (noMatchingPet)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: FpCard(padding: const EdgeInsets.all(12), child: Text('${forCats ? '🐱' : '🐶'} Add your $sp under Account → Pets to order from the $sp menu.', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5))),
+          ),
         if (st == 'past')
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
@@ -144,21 +163,27 @@ class MenuScreen extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
             child: FpCard(color: FP.sage, padding: const EdgeInsets.all(12), child: Text('📅 Pre-order for ${fmtDay(dateOf(wk, c.day))} — cooked fresh that morning.', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5))),
           ),
-        for (final s in kSections)
-          if (!vegOnly || s.id == 'veg') sectionBlock(s),
+        if (forCats && !menu.hasCatMenu)
+          const Padding(padding: EdgeInsets.all(24), child: Text('The cat menu for this week is being planned. Check back soon!', textAlign: TextAlign.center, style: FP.small))
+        else
+          for (final s in sectionsFor(sp))
+            if (!vegOnly || s.id == 'veg') sectionBlock(s),
         if (extras.isNotEmpty) ...[
           _SlotHead(emoji: petKind(p) == 'cat' ? '🐟' : '🦴', title: 'Treats & add-ons', sub: 'Available every day'),
           MenuCard(children: [for (final r in extras) DishRow(recipe: r, slot: 'anytime', week: wk, day: c.day)]),
         ],
-        const Padding(
-          padding: EdgeInsets.fromLTRB(16, 20, 16, 0),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
           child: FpCard(
             color: FP.mustardSoft,
-            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('🥗 Nutrition split', style: FP.bold),
-              SizedBox(height: 4),
-              Text('Non-veg bowls: 50% protein · 25% carbs · 20% veg · 5% fat. Veg bowls: 30% protein · 30% carbs · 30% veg · 10% fat. Vegetarian diets can run short on taurine, L-carnitine & B12 — ask your vet about a supplement.', style: FP.small),
+              const Text('🥗 Nutrition split', style: FP.bold),
+              const SizedBox(height: 4),
+              if (forCats)
+                const Text('Cat bowls are high in protein with very little grain, and eggs are always fully cooked. Ask your vet if your cat needs a taurine supplement.', style: FP.small)
+              else
+                const Text('Non-veg bowls: 50% protein · 25% carbs · 20% veg · 5% fat. Veg bowls: 30% protein · 30% carbs · 30% veg · 10% fat. Vegetarian diets can run short on taurine, L-carnitine & B12 — ask your vet about a supplement.', style: FP.small),
             ]),
           ),
         ),

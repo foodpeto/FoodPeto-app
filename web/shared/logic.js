@@ -13,6 +13,15 @@
     { id: 'veg', label: 'Veg', emoji: '🥦', sub: 'Paneer, dal & wholesome grains' },
   ];
   const SECTION_IDS = SECTIONS.map((s) => s.id);
+  /** Cats get their own weekly menu (menu.cats.days[day][section]) with no veg section: cats are meat-eaters. */
+  const CAT_SECTIONS = [
+    { id: 'nonveg', label: 'Non-veg', emoji: '🍗', sub: 'Chicken, mutton & fish, with very little grain' },
+    { id: 'egg', label: 'Egg meal', emoji: '🥚', sub: 'Eggs are always fully cooked' },
+  ];
+  const CAT_SECTION_IDS = CAT_SECTIONS.map((s) => s.id);
+  const CAT_MENU_INFO = 'Cats are meat-eaters, so we do not offer veg bowls for cats. Their bowls have more protein and very little grain.';
+  const MENU_SPECIES = ['dog', 'cat'];
+  const sectionsFor = (species) => (species === 'cat' ? CAT_SECTIONS : SECTIONS);
   const dietLabel = (diet) => (SECTIONS.find((s) => s.id === diet) || SECTIONS[0]).label;
   const DELIVERY_SLOTS = ['Morning · 8–10 AM', 'Lunch · 12–2 PM', 'Evening · 6–8 PM'];
   const AREAS = [
@@ -60,9 +69,13 @@
     const base = String(name || 'PAW').replace(/[^a-z]/gi, '').toUpperCase().slice(0, 5) || 'PAW';
     return base + Math.random().toString(36).slice(2, 5).toUpperCase().replace(/[^A-Z0-9]/g, 'X');
   }
-  function emptyMenu() { const days = {}; DAYS.forEach((d) => { days[d] = { nonveg: null, egg: null, veg: null }; }); return { status: 'draft', publishedAt: null, days, note: '' }; }
-
-  const onMenu = (menu, day, recipeId) => !!menu && !!menu.days[day] && SECTION_IDS.some((s) => menu.days[day][s] === recipeId);
+  function emptyCatDays() { const days = {}; DAYS.forEach((d) => { days[d] = { nonveg: null, egg: null }; }); return days; }
+  function emptyMenu() { const days = {}; DAYS.forEach((d) => { days[d] = { nonveg: null, egg: null, veg: null }; }); return { status: 'draft', publishedAt: null, days, note: '', cats: { days: emptyCatDays(), note: '' } }; }
+  /** The day → section → recipe id grid for one species ('dog' = the main menu, 'cat' = menu.cats). */
+  function menuDays(menu, species) { if (!menu) return null; return species === 'cat' ? (menu.cats && menu.cats.days) || null : menu.days; }
+  function menuNote(menu, species) { if (!menu) return ''; return species === 'cat' ? (menu.cats && menu.cats.note) || '' : menu.note || ''; }
+  const onSpeciesMenu = (menu, species, day, recipeId) => { const days = menuDays(menu, species); return !!days && !!days[day] && sectionsFor(species).some((s) => days[day][s.id] === recipeId); };
+  const onMenu = (menu, day, recipeId) => MENU_SPECIES.some((sp) => onSpeciesMenu(menu, sp, day, recipeId));
 
   // ---------- pricing ----------
   /** price = 250 g bowl (or one pack), price500 = 500 g bowl. Dishes without a 500 g price yet fall back to 1.45×. */
@@ -94,6 +107,49 @@
   }
   function status(o) { return STATUS[o.status] || STATUS.placed; }
 
-  return { DAYS, DAY_NAMES, SECTIONS, SECTION_IDS, dietLabel, DELIVERY_SLOTS, AREAS, PORTIONS, CUSTOMIZATIONS, ALLERGENS, STATUS, FLOW,
-    startOfDay, weekKey, isWeekKey, weekStart, addWeeks, dateOf, todayDay, weekLabel, uid, referralCode, emptyMenu, onMenu, portionPrice, planPrice, planFrom, quote, status };
+  // ---------- allergies: free text → menu ingredients ----------
+  /** Cooking words dropped from a menu ingredient ("Scrambled eggs" → "eggs"). */
+  const ING_DROP = ['scrambled', 'rolled', 'slow', 'cooked', 'simmered', 'ocean', 'wild', 'white', 'brown', 'fresh', 'boiled'];
+  /** Words kept inside a phrase ("sweet potato", "coconut oil") but too vague to match on their own. */
+  const ING_NOT_ALONE = ['sweet', 'green', 'oil', 'broth', 'flour', 'free', 'honey', 'nutritional', 'calcium', 'and', 'with'];
+  const stemWord = (w) => (w.length > 4 && w.endsWith('oes') ? w.slice(0, -2) : w.length > 4 && w.endsWith('ies') ? w.slice(0, -3) + 'y' : w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w);
+  /** Lower-case, singular words of a text: "Scrambled Eggs, rice" → ['scrambled', 'egg', 'rice']. */
+  function ingWords(s) { return String(s || '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).map(stemWord); }
+  const hasSeq = (hay, seq) => { if (!seq.length) return false; for (let i = 0; i + seq.length <= hay.length; i++) if (seq.every((w, j) => hay[i + j] === w)) return true; return false; };
+  /** True when `term` appears in `text` as whole words (plurals ignored): mentions('Chickpeas', 'Peas') is false. */
+  function mentions(text, term) { return hasSeq(ingWords(text), ingWords(term)); }
+  /** Category allergens (kept for pets saved before free-text allergies) and the menu words they cover. */
+  const ALLERGEN_RX = { Chicken: /chicken/i, Fish: /fish|tuna|salmon|sardine|rohu/i, Dairy: /paneer|curd|ghee|milk|lactose/i, Egg: /egg/i, Wheat: /wheat/i, Mutton: /mutton/i, Rice: /rice/i, Peas: /\bpeas?\b/i };
+  /** Does a dish contain this saved allergy? */
+  function dishHasAllergen(recipe, allergy) {
+    const text = (recipe.ingredients || '') + ' ' + (recipe.name || '');
+    return ALLERGEN_RX[allergy] ? ALLERGEN_RX[allergy].test(text) : mentions(text, allergy);
+  }
+  /**
+   * Picks out of the owner's allergy text the ingredients that our recipes use, spelled as on the menu.
+   * "He gets itchy after chicken and sweet potato, maybe paneer" → ['Chicken', 'Sweet potato', 'Paneer'].
+   * A category word the app already knows (dairy, fish…) is kept as that category when a recipe contains it.
+   */
+  function allergensFrom(text, recipes) {
+    const said = ingWords(text); if (!said.length) return [];
+    const phrases = []; const singles = new Map(); // stem → word as written on the menu
+    (recipes || []).forEach((r) => String(r.ingredients || '').split(',').forEach((ing) => {
+      const raw = ing.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w && !ING_DROP.includes(w));
+      if (!raw.length) return;
+      if (raw.length > 1) phrases.push(raw);
+      raw.forEach((w) => { const s = stemWord(w); if (s.length >= 3 && !/^\d+$/.test(s) && !ING_NOT_ALONE.includes(s) && !singles.has(s)) singles.set(s, w); });
+    }));
+    const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+    const out = []; const covered = new Set();
+    const add = (label, stems) => { if (!out.some((x) => x.toLowerCase() === label.toLowerCase())) out.push(label); stems.forEach((s) => covered.add(s)); };
+    phrases.sort((a, b) => b.length - a.length).forEach((p) => { const st = p.map(stemWord); if (hasSeq(said, st)) add(cap(p.join(' ')), st); });
+    said.forEach((s) => { if (singles.has(s) && !covered.has(s)) add(cap(singles.get(s)), [s]); });
+    const rest = said.filter((w) => !covered.has(w)).join(' '); // e.g. "milk" → Dairy
+    ALLERGENS.forEach((a) => { const s = stemWord(a.toLowerCase()); if ((rest.split(' ').includes(s) || ALLERGEN_RX[a].test(rest)) && (recipes || []).some((r) => dishHasAllergen(r, a))) add(a, [s]); });
+    return out;
+  }
+
+  return { DAYS, DAY_NAMES, SECTIONS, SECTION_IDS, CAT_SECTIONS, CAT_SECTION_IDS, CAT_MENU_INFO, MENU_SPECIES, sectionsFor, emptyCatDays, menuDays, menuNote, onSpeciesMenu, dietLabel, DELIVERY_SLOTS, AREAS, PORTIONS, CUSTOMIZATIONS, ALLERGENS, STATUS, FLOW,
+    startOfDay, weekKey, isWeekKey, weekStart, addWeeks, dateOf, todayDay, weekLabel, uid, referralCode, emptyMenu, onMenu, portionPrice, planPrice, planFrom, quote, status,
+    ALLERGEN_RX, mentions, dishHasAllergen, allergensFrom };
 });

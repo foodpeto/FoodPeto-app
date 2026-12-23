@@ -3,7 +3,13 @@
   const { api, DAYS, DAY_NAMES, SECTIONS, SECTION_IDS, PORTIONS } = FP;
   const { esc, money, icons, foodArt, vmark, toast, sheet, closeSheet, timeAgo, fmtTime, fmtDay, statusBadge } = UI;
   const app = document.getElementById('app');
-  const S = { week: FP.weekKey(), draft: null, draftWeek: null, dirty: false, rq: '', rdiet: 'all', seen: null };
+  const S = { week: FP.weekKey(), draft: null, draftWeek: null, dirty: false, rq: '', rdiet: 'all', seen: null, species: 'dog' };
+  /** The weekly menu being edited: dogs use draft.days (non-veg, egg, veg); cats use draft.cats.days (non-veg, egg). */
+  const isCatMenu = () => S.species === 'cat';
+  const menuSections = () => FP.sectionsFor(S.species);
+  const ensureCats = (m) => { if (!m.cats) m.cats = { days: FP.emptyCatDays(), note: '' }; return m; };
+  const draftGrid = () => (isCatMenu() ? ensureCats(S.draft).cats.days : S.draft.days);
+  const forSpecies = (r) => (r.species || []).includes(S.species);
 
   const isToday = (t) => new Date(t).toDateString() === new Date().toDateString();
   const live = () => api.db.orders.filter((o) => !['delivered', 'cancelled'].includes(o.status));
@@ -116,36 +122,39 @@
 
   function Menu(weekArg) {
     if (weekArg && weekArg !== S.week) { S.week = weekArg; S.draft = null; }
-    if (S.draftWeek !== S.week || !S.draft) { const m = api.menu(S.week); S.draft = JSON.parse(JSON.stringify(m || FP.emptyMenu())); S.draftWeek = S.week; S.dirty = false; }
-    const m = api.menu(S.week); const d = S.draft; const recipes = api.db.recipes.filter((r) => r.course === 'meal');
-    const filled = DAYS.reduce((a, day) => a + SECTION_IDS.filter((s) => d.days[day][s]).length, 0);
+    if (S.draftWeek !== S.week || !S.draft) { const m = api.menu(S.week); S.draft = ensureCats(JSON.parse(JSON.stringify(m || FP.emptyMenu()))); S.draftWeek = S.week; S.dirty = false; }
+    const m = api.menu(S.week); const d = S.draft; const recipes = api.db.recipes.filter((r) => r.course === 'meal' && forSpecies(r));
+    const cat = isCatMenu(); const grid = draftGrid(); const SECS = menuSections(); const noteVal = cat ? d.cats.note : d.note;
+    const filled = DAYS.reduce((a, day) => a + SECS.filter((s) => grid[day][s.id]).length, 0);
     const isCur = S.week === FP.weekKey(); const past = FP.weekStart(S.week) < FP.weekStart(FP.weekKey());
     const st = m ? m.status : 'none';
-    const cell = (day, s) => { const id = d.days[day][s.id]; const r = id && api.recipe(id); return `<div class="cell">${r ? foodArt(r, 40) : '<div class="food" style="width:40px;height:40px;background:var(--cream-soft);border:1.5px dashed var(--line)"></div>'}<select class="${id ? '' : 'empty'}" data-onchange="cell" data-day="${day}" data-section="${s.id}" ${past ? 'disabled' : ''} aria-label="${DAY_NAMES[day]} ${s.label}"><option value="">— Choose dish —</option>${recipes.filter((x) => x.diet === s.id).map((x) => `<option value="${x.id}" ${x.id === id ? 'selected' : ''}>${esc(x.name)}${x.available ? '' : ' (unavailable)'}</option>`).join('')}</select></div>`; };
+    const cell = (day, s) => { const id = grid[day][s.id]; const r = id && api.recipe(id); return `<div class="cell">${r ? foodArt(r, 40) : '<div class="food" style="width:40px;height:40px;background:var(--cream-soft);border:1.5px dashed var(--line)"></div>'}<select class="${id ? '' : 'empty'}" data-onchange="cell" data-day="${day}" data-section="${s.id}" ${past ? 'disabled' : ''} aria-label="${DAY_NAMES[day]} ${s.label}"><option value="">— Choose dish —</option>${recipes.filter((x) => x.diet === s.id).map((x) => `<option value="${x.id}" ${x.id === id ? 'selected' : ''}>${esc(x.name)}${x.available ? '' : ' (unavailable)'}</option>`).join('')}</select></div>`; };
     return `
       <div class="card panel" style="margin-bottom:16px"><div class="row between wrap" style="gap:14px">
-        <div class="week-nav"><button class="icon-btn" data-act="wk" data-d="-1" aria-label="Previous week">${icons.back}</button><div><div class="eyebrow">${S.week}${isCur ? ' · this week' : past ? ' · past' : ''}</div><h2 style="font-size:24px">${FP.weekLabel(S.week)}</h2></div><button class="icon-btn" data-act="wk" data-d="1" aria-label="Next week">${icons.chev}</button>${!isCur ? `<button class="btn btn-ghost btn-sm" data-act="wk" data-d="0">Today</button>` : ''}</div>
+        <div class="week-nav"><button class="icon-btn" data-act="wk" data-d="-1" aria-label="Previous week">${icons.back}</button><div><div class="eyebrow">${S.week}${isCur ? ' · this week' : past ? ' · past' : ''} · ${cat ? '🐱 Menu for cats' : '🐶 Menu for dogs'}</div><h2 style="font-size:24px">${FP.weekLabel(S.week)}</h2></div><button class="icon-btn" data-act="wk" data-d="1" aria-label="Next week">${icons.chev}</button>${!isCur ? `<button class="btn btn-ghost btn-sm" data-act="wk" data-d="0">Today</button>` : ''}</div>
         <div class="row wrap">
           <span class="status-pill ${st === 'published' ? 'pub' : st === 'draft' ? 'draft' : 'none'}"><span class="dot"></span>${st === 'published' ? `Published ${m.publishedAt ? fmtDay(m.publishedAt) : ''}` : st === 'draft' ? 'Draft' : 'Not created'}</span>
           ${S.dirty ? '<span class="dirty">● Unsaved changes</span>' : ''}
-          <span class="small muted">${filled}/${DAYS.length * SECTIONS.length} bowls filled</span>
+          <span class="small muted">${filled}/${DAYS.length * SECS.length} ${cat ? 'cat' : 'dog'} bowls filled</span>
         </div></div>
         <div class="row wrap" style="margin-top:14px">
-          ${past ? '<span class="small muted">Past weeks are read-only.</span>' : `
+          ${past ? `<span class="small muted">Past weeks are read-only.</span><button class="btn btn-ghost btn-sm species-btn" data-act="menu-species" aria-pressed="${cat}">${cat ? '🐶 Menu for dogs' : '🐱 Menu for cats'}</button>` : `
           <button class="btn btn-ghost btn-sm" data-act="copy-prev">⧉ Copy previous week</button>
           <button class="btn btn-ghost btn-sm" data-act="shuffle">🔀 Auto-fill & rotate</button>
           <button class="btn btn-ghost btn-sm" data-act="clear-menu">Clear</button>
+          <button class="btn btn-ghost btn-sm species-btn" data-act="menu-species" aria-pressed="${cat}">${cat ? '🐶 Menu for dogs' : '🐱 Menu for cats'}</button>
           <span class="grow"></span>
           <button class="btn btn-ghost" data-act="save-menu" ${S.dirty ? '' : 'disabled'}>Save ${st === 'published' ? 'changes' : 'draft'}</button>
           ${st === 'published' ? `<button class="btn btn-danger" data-act="unpublish">Unpublish</button>` : ''}
           <button class="btn btn-primary" data-act="publish" ${st === 'published' && !S.dirty ? 'disabled' : ''}>${st === 'published' ? 'Publish changes' : '🚀 Publish to customers'}</button>`}
         </div>
-        <div class="field" style="margin-top:14px"><label>Announcement shown on the customer menu (optional)</label><input class="input" id="menu-note" data-oninput="note" value="${esc(d.note || '')}" placeholder="e.g. Winter Special — warm, homemade bowls ❄️" ${past ? 'disabled' : ''}></div>
+        <div class="field" style="margin-top:14px"><label>Announcement shown on the customer ${cat ? 'cat' : 'dog'} menu (optional)</label><input class="input" id="menu-note" data-oninput="note" value="${esc(noteVal || '')}" placeholder="${cat ? 'e.g. Warm, fresh and homemade bowls for cats ❄️' : 'e.g. Winter Special — warm, homemade bowls ❄️'}" ${past ? 'disabled' : ''}></div>
+        ${cat ? `<div class="small muted" style="margin-top:10px">🐱 ${esc(FP.CAT_MENU_INFO)} Publishing publishes the dog and cat menus for this week together.</div>` : ''}
       </div>
-      <div class="tbl-wrap"><table class="planner"><thead><tr><th>Day</th>${SECTIONS.map((s) => `<th>${s.emoji} ${s.label}</th>`).join('')}</tr></thead><tbody>
-        ${DAYS.map((day) => { const dt = FP.dateOf(S.week, day); const tdy = dt.toDateString() === new Date().toDateString(); return `<tr class="${tdy ? 'today' : ''}"><td><b>${DAY_NAMES[day]}</b><div class="small muted">${dt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</div>${tdy ? '<span class="badge b-mustard">Today</span>' : ''}</td>${SECTIONS.map((s) => `<td>${cell(day, s)}</td>`).join('')}</tr>`; }).join('')}
+      <div class="tbl-wrap"><table class="planner"><thead><tr><th>Day</th>${SECS.map((s) => `<th>${s.emoji} ${s.label}</th>`).join('')}</tr></thead><tbody>
+        ${DAYS.map((day) => { const dt = FP.dateOf(S.week, day); const tdy = dt.toDateString() === new Date().toDateString(); return `<tr class="${tdy ? 'today' : ''}"><td><b>${DAY_NAMES[day]}</b><div class="small muted">${dt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</div>${tdy ? '<span class="badge b-mustard">Today</span>' : ''}</td>${SECS.map((s) => `<td>${cell(day, s)}</td>`).join('')}</tr>`; }).join('')}
       </tbody></table></div>
-      <p class="small muted" style="margin-top:8px">Tip: non-veg bowls follow the 50/25/20/5 protein–carb–veg–fat split; veg bowls 30/30/30/10. Each column lists the recipes with that diet — change a recipe's diet in the Recipe library.</p>`;
+      <p class="small muted" style="margin-top:8px">${cat ? 'Tip: cat bowls are high-protein with very little grain. Only recipes marked 🐱 Cats in the Recipe library are listed here.' : 'Tip: non-veg bowls follow the 50/25/20/5 protein–carb–veg–fat split; veg bowls 30/30/30/10. Each column lists the recipes with that diet — change a recipe\'s diet in the Recipe library.'}</p>`;
   }
 
   function Recipes() {
@@ -620,7 +629,7 @@
 
   // ---------------- actions ----------------
   const markDirty = () => { S.dirty = true; };
-  const menuComplete = () => DAYS.every((d) => SECTION_IDS.every((s) => S.draft.days[d][s]));
+  const menuComplete = () => DAYS.every((d) => SECTION_IDS.every((s) => S.draft.days[d][s])) && DAYS.every((d) => FP.CAT_SECTION_IDS.every((s) => ensureCats(S.draft).cats.days[d][s]));
   const A = {
     async kitchen() { const open = !api.db.settings.kitchenOpen; if (await api.call('updateSettings', { kitchenOpen: open })) toast(open ? 'Kitchen is open for orders' : 'Kitchen closed — same-day orders paused'); },
     async advance(el) { const r = await api.call('advance', el.dataset.id); if (r) toast(r.status === 'cooking' ? `#${el.dataset.id} accepted — cooking started` : `#${el.dataset.id} packed & ready for pickup`); },
@@ -630,15 +639,18 @@
     'rider-toggle'(el) { const r = api.rider(el.dataset.id); api.call('setRiderOnline', r.id, !r.online); },
     'new-rider'() { riderModal(); },
     wk(el) { const d = +el.dataset.d; if (S.dirty && !confirm('Discard unsaved menu changes?')) return; S.draft = null; location.hash = `#/menu/${d === 0 ? FP.weekKey() : FP.addWeeks(S.week, d)}`; },
-    'copy-prev'() { const prev = api.menu(FP.addWeeks(S.week, -1)); if (!prev) return toast('No menu for the previous week'); S.draft.days = JSON.parse(JSON.stringify(prev.days)); markDirty(); render(true); toast('Copied last week — tweak a few dishes so it feels fresh'); },
+    'copy-prev'() { const prev = api.menu(FP.addWeeks(S.week, -1)); if (!prev) return toast('No menu for the previous week'); const pd = FP.menuDays(prev, S.species); if (!pd) return toast('No cat menu in the previous week');
+      if (isCatMenu()) ensureCats(S.draft).cats.days = JSON.parse(JSON.stringify(pd)); else S.draft.days = JSON.parse(JSON.stringify(pd)); markDirty(); render(true); toast('Copied last week — tweak a few dishes so it feels fresh'); },
     shuffle() {
-      const by = Object.fromEntries(SECTION_IDS.map((s) => [s, api.db.recipes.filter((r) => r.course === 'meal' && r.available && r.diet === s)]));
-      if (SECTION_IDS.some((s) => !by[s].length)) return toast('Add non-veg, egg and veg recipes first');
+      const ids = menuSections().map((x) => x.id); const grid = draftGrid();
+      const by = Object.fromEntries(ids.map((s) => [s, api.db.recipes.filter((r) => r.course === 'meal' && r.available && r.diet === s && forSpecies(r))]));
+      if (ids.some((s) => !by[s].length)) return toast(isCatMenu() ? 'Add non-veg and egg recipes for cats first' : 'Add non-veg, egg and veg recipes first');
       const seed = parseInt(S.week.split('W')[1], 10);
-      DAYS.forEach((d, i) => SECTION_IDS.forEach((s) => { S.draft.days[d][s] = by[s][(i + seed) % by[s].length].id; }));
+      DAYS.forEach((d, i) => ids.forEach((s) => { grid[d][s] = by[s][(i + seed) % by[s].length].id; }));
       markDirty(); render(true); toast('Filled with a rotation of available recipes');
     },
-    'clear-menu'() { if (!confirm('Clear all bowls for this week?')) return; S.draft.days = FP.emptyMenu().days; markDirty(); render(true); },
+    'clear-menu'() { if (!confirm(`Clear all ${isCatMenu() ? 'cat' : 'dog'} bowls for this week?`)) return; if (isCatMenu()) ensureCats(S.draft).cats.days = FP.emptyCatDays(); else S.draft.days = FP.emptyMenu().days; markDirty(); render(true); },
+    'menu-species'() { S.species = isCatMenu() ? 'dog' : 'cat'; render(true); },
     async 'save-menu'() { if (await api.call('saveMenu', S.week, S.draft)) { S.dirty = false; S.draft = null; render(true); toast('Menu saved'); } },
     async publish() {
       if (!menuComplete() && !confirm('Some sections are empty. Customers will see fewer dishes on those days. Publish anyway?')) return;
@@ -691,7 +703,7 @@
   document.body.addEventListener('change', async (e) => {
     const t = e.target; const k = t.dataset.onchange; if (!k) return;
     if (k === 'assign' && await api.call('assignRider', t.dataset.id, t.value || null)) toast(t.value ? `Assigned to ${esc(api.rider(t.value).name)}` : 'Partner unassigned');
-    if (k === 'cell') { S.draft.days[t.dataset.day][t.dataset.section] = t.value || null; markDirty(); render(true); }
+    if (k === 'cell') { draftGrid()[t.dataset.day][t.dataset.section] = t.value || null; markDirty(); render(true); }
     if (k === 'setting' && await api.call('updateSettings', { [t.dataset.k]: t.type === 'number' ? +t.value : t.value })) toast('Setting saved');
     if (k === 'plan-price' && await api.call('updatePlan', t.dataset.id, { prices: { [t.dataset.diet]: { [t.dataset.size]: +t.value } } })) toast('Plan updated');
     if (k === 'plan' && await api.call('updatePlan', t.dataset.id, { [t.dataset.k]: +t.value })) toast('Plan updated');
@@ -705,7 +717,7 @@
   document.body.addEventListener('input', (e) => {
     const t = e.target; const k = t.dataset.oninput; if (!k) return;
     if (k === 'rq') { S.rq = t.value; render(true); }
-    if (k === 'note') { S.draft.note = t.value; if (!S.dirty) { S.dirty = true; const sv = document.querySelector('[data-act="save-menu"]'); if (sv) sv.disabled = false; } }
+    if (k === 'note') { if (isCatMenu()) ensureCats(S.draft).cats.note = t.value; else S.draft.note = t.value; if (!S.dirty) { S.dirty = true; const sv = document.querySelector('[data-act="save-menu"]'); if (sv) sv.disabled = false; } }
   });
   window.addEventListener('beforeunload', (e) => { if (S.dirty) { e.preventDefault(); e.returnValue = ''; } });
   window.addEventListener('hashchange', () => { window.scrollTo(0, 0); render(); });

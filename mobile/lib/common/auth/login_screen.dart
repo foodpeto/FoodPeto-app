@@ -372,7 +372,7 @@ class _Hero extends StatelessWidget {
     final (l1, l2, sub, suffix) = switch (role) {
       AppRole.rider => ('Deliver fresh.', 'Earn more.', 'Flexible hours · Weekly payouts · Short trips within $city', 'Partner'),
       AppRole.admin => ('Kitchen console.', 'On the go.', 'Live orders · Delivery partners · Weekly menu', 'Admin'),
-      AppRole.customer => ('Fresh food for pets.', 'Happy paws.', 'Cooked fresh daily in $city. Zero preservatives.', null),
+      AppRole.customer => ('Fresh food for pets.', 'Happy paws.', 'Made fresh every day. No preservatives.', null),
     };
     return AnimatedContainer(
       duration: const Duration(milliseconds: 250),

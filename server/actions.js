@@ -113,11 +113,14 @@ function setStatus(st, o, s) {
   if (s === 'delivered') qualifyReferral(st, o);
   if (s === 'cancelled' && o.freeMealUsed) { const c = st.customers.find((x) => x.id === o.customerId); if (c) rewards(c).used = Math.max(0, rewards(c).used - 1); o.freeMealUsed = false; }
 }
-function cleanPet(p) {
+function cleanPet(p, st) {
   const species = p.species === 'cat' ? 'cat' : 'dog';
+  if (p.ageY == null && p.ageM == null) fail('Pet age is required');
+  const allergyText = str(p.allergyText, 300);
   return { id: str(p.id, 40) || L.uid('p'), name: str(p.name, 40) || fail('Pet name is required'), breed: str(p.breed, 60) || fail('Breed is required'), species,
     ageY: num(p.ageY, 0, 30), ageM: num(p.ageM, 0, 11), weight: num(p.weight, 0.5, 100, species === 'cat' ? 4 : 15),
-    allergies: strList(p.allergies), diet: ['veg', 'nonveg', 'custom'].includes(p.diet) ? p.diet : 'nonveg' };
+    // Free-text allergies: keep the owner's words, and match dishes on the menu ingredients found in them.
+    allergyText, allergies: allergyText ? L.allergensFrom(allergyText, st.recipes) : strList(p.allergies), diet: ['veg', 'nonveg', 'custom'].includes(p.diet) ? p.diet : 'nonveg' };
 }
 function cleanAddress(a) {
   const area = L.AREAS.find((x) => x.name === a.area) || fail('We don\'t deliver to that area yet');
@@ -134,7 +137,7 @@ const customer = {
     const c = me(st, ctx);
     if (p.name !== undefined) c.name = str(p.name, 60) || c.name;
     if (p.phone !== undefined) { const ph = phoneOf(p.phone); if (st.customers.some((x) => x.id !== c.id && x.phone === ph)) fail('That number is used by another account'); c.phone = ph; }
-    if (p.pets !== undefined) { const pets = (Array.isArray(p.pets) ? p.pets : []).slice(0, 10).map(cleanPet); if (!pets.length) fail('Keep at least one pet on your profile'); c.pets = pets; }
+    if (p.pets !== undefined) { const pets = (Array.isArray(p.pets) ? p.pets : []).slice(0, 10).map((x) => cleanPet(x, st)); if (!pets.length) fail('Keep at least one pet on your profile'); c.pets = pets; }
     if (p.addresses !== undefined) { const a = (Array.isArray(p.addresses) ? p.addresses : []).slice(0, 10).map(cleanAddress); if (!a.length) fail('Keep at least one address'); c.addresses = a; }
     return { ok: true };
   },
@@ -390,6 +393,12 @@ const admin = {
     L.DAYS.forEach((d) => L.SECTION_IDS.forEach((s) => { const r = days[d] && recipe(st, days[d][s]); clean.days[d][s] = r && r.course === 'meal' && r.diet === s ? r.id : null; }));
     const prev = st.menus[week];
     clean.note = str(menu && menu.note, 200);
+    // Cat menu: non-veg and egg only, cat-safe recipes only. Apps that don't know about it yet send no `cats`: keep what's saved.
+    if (menu && menu.cats && typeof menu.cats === 'object') {
+      const catDays = menu.cats.days || {};
+      L.DAYS.forEach((d) => L.CAT_SECTION_IDS.forEach((s) => { const r = catDays[d] && recipe(st, catDays[d][s]); clean.cats.days[d][s] = r && r.course === 'meal' && r.diet === s && (r.species || []).includes('cat') ? r.id : null; }));
+      clean.cats.note = str(menu.cats.note, 200);
+    } else if (prev && prev.cats) clean.cats = prev.cats;
     clean.status = publish === undefined ? (prev ? prev.status : 'draft') : publish ? 'published' : 'draft';
     clean.publishedAt = publish ? Date.now() : prev ? prev.publishedAt : null;
     st.menus[week] = clean; return { ok: true };
@@ -408,7 +417,7 @@ const admin = {
   },
   deleteRecipe(st, ctx, id) {
     st.recipes = st.recipes.filter((r) => r.id !== id);
-    Object.values(st.menus).forEach((m) => L.DAYS.forEach((d) => L.SECTION_IDS.forEach((s) => { if (m.days[d][s] === id) m.days[d][s] = null; })));
+    Object.values(st.menus).forEach((m) => L.MENU_SPECIES.forEach((sp) => { const days = L.menuDays(m, sp); if (days) L.DAYS.forEach((d) => Object.keys(days[d] || {}).forEach((s) => { if (days[d][s] === id) days[d][s] = null; })); }));
     return { ok: true };
   },
   updateSettings(st, ctx, patch = {}) {

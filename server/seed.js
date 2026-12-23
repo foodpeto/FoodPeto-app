@@ -3,6 +3,7 @@ const L = require('../web/shared/logic');
 const { makeOrder } = require('./actions');
 const P = require('./passwords');
 const { applyWinterMenu } = require('./winter-menu');
+const { applyCatMenu } = require('./cat-menu');
 
 // Demo logins (sample data only — removed when you stop using the demo data). Real users sign up themselves.
 const DEMO_PASSWORD = 'pawsome123';
@@ -91,7 +92,7 @@ function seed() {
     ],
     settings: { city: 'Jaipur', deliveryFee: 29, freeAbove: 499, packing: 10, gstPct: 5, kitchenOpen: true, phone: '8209976467', kitchen: 'FoodPeto Kitchen · Tonk Road, Jaipur', cutoff: 'Order by 11 AM for same-day lunch, by 4 PM for dinner', referralsPerReward: 5, freeMealCap: 300 },
   };
-  applyWinterMenu(st); const today = L.todayDay();
+  applyWinterMenu(st); applyCatMenu(st); const today = L.todayDay();
   // order history for the dashboards (customers c1–c6; c7 has signed up but not ordered yet)
   const pool = st.recipes.filter((r) => r.course === 'meal');
   for (let i = 0; i < 36; i++) {
